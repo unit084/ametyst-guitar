@@ -226,7 +226,7 @@
 
   .chip {
     flex: none;
-    min-height: 36px;
+    min-height: var(--tap);
     padding: 0 var(--sp-3);
     border: 1px solid var(--c-line);
     border-radius: 999px;
@@ -249,7 +249,7 @@
     background: var(--c-surface);
   }
   .seg {
-    min-height: 36px;
+    min-height: var(--tap);
     border: 0;
     border-radius: calc(var(--r-md) - 3px);
     background: transparent;

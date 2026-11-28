@@ -341,6 +341,12 @@
     background: var(--c-panel);
     transition: background var(--dur-med) var(--ease-out);
   }
+  /* The track is 32px tall; the finger gets 44. */
+  .switch::after {
+    content: "";
+    position: absolute;
+    inset: -7px 0;
+  }
   .switch .knob {
     position: absolute;
     top: 3px;

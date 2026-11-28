@@ -41,6 +41,17 @@ export function togglePedal(r: Rig, index: number): Rig {
   return { ...r, pedals: r.pedals.map((p, n) => (n === index ? { ...p, enabled: !p.enabled } : p)) };
 }
 
+/** Forget a typed-in device; whatever it was used as falls back to the default. */
+export function removeCustom(r: Rig, id: string): Rig {
+  if (!r.custom.some((d) => d.id === id)) return r;
+  return {
+    guitarId: r.guitarId === id ? defaultRig().guitarId : r.guitarId,
+    ampId: r.ampId === id ? defaultRig().ampId : r.ampId,
+    pedals: r.pedals.filter((p) => p.deviceId !== id),
+    custom: r.custom.filter((d) => d.id !== id),
+  };
+}
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const isStr = (v: unknown): v is string => typeof v === "string";
 

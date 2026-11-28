@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs><radialGradient id="g" cx="0.5" cy="0.45" r="0.55"><stop offset="0" stop-color="#b78cff" stop-opacity="0.55"/><stop offset="1" stop-color="#b78cff" stop-opacity="0"/></radialGradient></defs>
+<rect width="512" height="512" fill="#121016"/>
+<rect width="512" height="512" fill="url(#g)"/>
+<g transform="translate(256 256) scale(0.84) translate(-256 -256)">
+<path d="M256 464C222 436 74 262 74 166C74 92 168 52 256 52S438 92 438 166C438 262 290 436 256 464Z" fill="#8a55e6"/>
+<path d="M256 52C168 52 74 92 74 166L176 178L256 116Z" fill="#c9a6ff"/>
+<path d="M256 52C344 52 438 92 438 166L336 178L256 116Z" fill="#a877f5"/>
+<path d="M256 116L336 178L296 300L216 300L176 178Z" fill="#b78cff"/>
+<path d="M74 166L176 178L216 300L256 464C222 436 74 262 74 166Z" fill="#7440cf"/>
+<path d="M438 166L336 178L296 300L256 464C290 436 438 262 438 166Z" fill="#5b2fae"/>
+<path d="M216 300H296L256 464Z" fill="#8f5ce8"/>
+<path d="M256 116L176 178L216 300Z" fill="#d9c2ff" opacity="0.55"/>
+<path d="M128 130C154 98 196 82 232 78" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" opacity="0.75"/>
+</g></svg>

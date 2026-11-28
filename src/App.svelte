@@ -4,10 +4,8 @@
   import GearTab from "./gear/GearTab.svelte";
   import PracticeTab from "./practice/PracticeTab.svelte";
   import { onDestroy } from "svelte";
-  import { ERROR_COPY } from "./claude/errors";
+  import { ERROR_COPY } from "./claude/errorCopy";
   import { BUDGET_USD, budgetState, monthSpendUsd, onUsageChange } from "./claude/usage";
-  import Settings from "./settings/Settings.svelte";
-  import ToneTab from "./tone/ToneTab.svelte";
   import { loadSettings, onSettingsChange } from "./settings/settings";
 
   type TabId = "tuner" | "tone" | "practice" | "gear" | "chat";
@@ -107,7 +105,13 @@
     {#if tab === "tuner"}
       <TunerTab />
     {:else if tab === "tone"}
-      <ToneTab onopensettings={() => (settingsOpen = true)} />
+      {#await import("./tone/ToneTab.svelte")}
+        <p class="dim">Wczytuję…</p>
+      {:then { default: ToneTab }}
+        <ToneTab onopensettings={() => (settingsOpen = true)} />
+      {:catch}
+        <p class="dim">Nie udało się wczytać tej zakładki. Sprawdź połączenie i otwórz ją ponownie.</p>
+      {/await}
     {:else if tab === "practice"}
       <PracticeTab />
     {:else if tab === "gear"}
@@ -136,7 +140,15 @@
 {#if settingsOpen}
   <div class="sheet-backdrop" role="presentation" onclick={() => (settingsOpen = false)}></div>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-    <Settings onclose={() => (settingsOpen = false)} />
+    <!-- Loaded on demand: it brings the Claude SDK, which startup must not wait for. -->
+    {#await import("./settings/Settings.svelte")}
+      <p class="dim">Wczytuję ustawienia…</p>
+    {:then { default: Settings }}
+      <Settings onclose={() => (settingsOpen = false)} />
+    {:catch}
+      <p class="dim">Nie udało się wczytać ustawień. Sprawdź połączenie i otwórz je ponownie.</p>
+      <button class="text-btn" onclick={() => (settingsOpen = false)}>Zamknij</button>
+    {/await}
   </div>
 {/if}
 
@@ -307,6 +319,17 @@
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     border-top: 1px solid var(--c-line);
     animation: sheet-in var(--dur-slow) var(--ease-out);
+  }
+
+  .dim {
+    color: var(--c-text-dim);
+  }
+  .text-btn {
+    min-height: var(--tap);
+    padding: 0 var(--sp-3);
+    border: 0;
+    background: transparent;
+    color: var(--c-led);
   }
 
   .budget-bar {

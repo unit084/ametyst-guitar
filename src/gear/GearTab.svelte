@@ -2,13 +2,13 @@
   import { flip } from "svelte/animate";
   import SignalChain from "../devices/SignalChain.svelte";
   import { findDef, searchDefs, type DeviceDef, type DeviceKind } from "./catalog";
-  import CustomGear from "./CustomGear.svelte";
-  import { addPedal, loadRig, movePedal, removePedal, saveRig, togglePedal, type Rig } from "./rig";
+  import { addPedal, loadRig, movePedal, removeCustom, removePedal, saveRig, togglePedal, type Rig } from "./rig";
 
   let rig = $state.raw(loadRig());
   let picking = $state<DeviceKind | null>(null);
   let query = $state("");
   let adding = $state(false);
+  let doomed = $state<string | null>(null); // custom device waiting for a second tap
   let dragging = $state<string | null>(null);
   let list = $state<HTMLOListElement>();
 
@@ -33,6 +33,7 @@
   function open(kind: DeviceKind) {
     query = "";
     adding = false;
+    doomed = null;
     picking = kind;
   }
 
@@ -49,6 +50,17 @@
   function addCustom(def: DeviceDef) {
     update(use({ ...rig, custom: [...rig.custom, def] }, def));
     picking = null;
+  }
+
+  const isCustom = (def: DeviceDef) => rig.custom.some((d) => d.id === def.id);
+
+  function forget(def: DeviceDef) {
+    if (doomed !== def.id) {
+      doomed = def.id;
+      return;
+    }
+    update(removeCustom(rig, def.id));
+    doomed = null;
   }
 
   const taken = (def: DeviceDef) => rig.pedals.some((p) => p.deviceId === def.id);
@@ -157,7 +169,13 @@
       <button class="btn" onclick={() => (picking = null)}>Zamknij</button>
     </div>
     {#if adding}
-      <CustomGear initialKind={picking} onadd={addCustom} />
+      {#await import("./CustomGear.svelte")}
+        <p class="empty">Wczytuję…</p>
+      {:then { default: CustomGear }}
+        <CustomGear initialKind={picking} onadd={addCustom} />
+      {:catch}
+        <p class="empty">Nie udało się wczytać. Sprawdź połączenie i spróbuj ponownie.</p>
+      {/await}
     {:else}
     <label class="search">
       Szukaj po marce, modelu lub typie
@@ -173,6 +191,11 @@
               <small>{def.kind === "pedal" && taken(def) ? "Już w łańcuchu" : (def.category ?? "")}</small>
             </span>
           </button>
+          {#if isCustom(def)}
+            <button class="btn forget" onclick={() => forget(def)}>
+              {doomed === def.id ? `Na pewno usunąć ${def.brand} ${def.model}?` : "Usuń z listy"}
+            </button>
+          {/if}
         </li>
       {:else}
         <li class="empty">Nic nie pasuje. Spróbuj krótszej nazwy.</li>
@@ -422,6 +445,10 @@
     border: 0;
     border-bottom: 1px solid var(--c-line);
     background: transparent;
+  }
+  .forget {
+    margin: var(--sp-1) 0 var(--sp-2);
+    color: var(--c-warn);
   }
   .result:disabled {
     opacity: 0.45;

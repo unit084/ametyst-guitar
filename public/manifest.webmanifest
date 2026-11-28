@@ -1,0 +1,18 @@
+{
+  "name": "Ametyst Guitar",
+  "short_name": "Ametyst",
+  "description": "Stroik, brzmienia pod Twój sprzęt i ćwiczenia",
+  "lang": "pl",
+  "display": "standalone",
+  "orientation": "portrait",
+  "start_url": "/ametyst-guitar/",
+  "scope": "/ametyst-guitar/",
+  "theme_color": "#121016",
+  "background_color": "#121016",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
