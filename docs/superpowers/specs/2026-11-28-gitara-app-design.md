@@ -1,9 +1,11 @@
-# Gitara App — dokument projektowy
+# Ametyst Guitar — dokument projektowy
 
 Data: 2026-11-28
 Status: zaakceptowany (2026-11-28)
 
 ## 1. Po co i dla kogo
+
+**Nazwa aplikacji: Ametyst Guitar** (decyzja ojca, 2026-11-28). Wszędzie, gdzie widać nazwę: tytuł strony, nagłówek, ekran główny iPhone’a (`apple-mobile-web-app-title` „Ametyst”), manifest. Akcent kolorystyczny motywu: ametystowy fiolet (diody, podświetlenia, wskaźnik nastrojenia nadal zielony).
 
 Strona webowa „pod iPhone'a” dla 12-letniego gitarzysty-samouka (gra ok. 3 lata, głównie na elektryku, uczy się ze słuchu i z tabulatur). Łączy:
 

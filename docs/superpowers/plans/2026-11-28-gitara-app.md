@@ -1,4 +1,4 @@
-# Gitara App — plan implementacji
+# Ametyst Guitar — plan implementacji
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -12,6 +12,7 @@
 
 ## Global Constraints
 
+- Nazwa aplikacji: **Ametyst Guitar** (krótka: „Ametyst”) — tytuł, nagłówek, `apple-mobile-web-app-title`, manifest. Akcent motywu: ametystowy fiolet.
 - Interfejs i wszystkie teksty po polsku. Ton „dorosły”: jak do ok. 20-letniego muzyka, rzeczowo, fachowe słownictwo, bez infantylizacji i dziecięcych ozdobników.
 - Tylko mobile: projekt pod 375–430 px, `viewport-fit=cover`, `env(safe-area-inset-*)`; na szerszym ekranie wyśrodkowana kolumna max 430 px.
 - Cel: Safari iOS 26+ (testy na iOS 27.2.x, iPhone 14 Pro Max i iPhone 16). Bez polyfilli dla starszych.
@@ -345,7 +346,7 @@ Testy obok modułów: `src/**/<nazwa>.test.ts`.
 
 - [ ] **Step 1: Testy backup**: eksport nie zawiera `apiKey`; round-trip eksport → import odtwarza sprzęt i brzmienia; import uszkodzonego JSON / złej wersji → `ok:false`, dane bez zmian.
 - [ ] **Step 2: FAIL → implementacja → PASS.**
-- [ ] **Step 3: PWA**: manifest (`name` „Gitara”, `display: standalone`, ciemne `theme_color`/`background_color`, `start_url` i `scope` = `/gitara-app/`), `apple-touch-icon`, `apple-mobile-web-app-status-bar-style`; service worker cache’ujący zasoby aplikacji (wszystko poza Claude działa offline); Claude offline → `ERROR_COPY.offline`.
+- [ ] **Step 3: PWA**: manifest (`name` „Ametyst Guitar” (`short_name` „Ametyst”), `display: standalone`, ciemne `theme_color`/`background_color`, `start_url` i `scope` = `/gitara-app/`), `apple-touch-icon`, `apple-mobile-web-app-status-bar-style`; service worker cache’ujący zasoby aplikacji (wszystko poza Claude działa offline); Claude offline → `ERROR_COPY.offline`.
 - [ ] **Step 4: Ustawienia**: „Eksportuj kopię” (pobranie pliku `.json` / udostępnienie przez Web Share) i „Importuj kopię”.
 - [ ] **Step 5: Przegląd wizualny** (skill `frontend-design`): spójność tokenów, typografia, płynność 60 fps przy włączonym stroiku, `prefers-reduced-motion`, safe-area w trybie standalone, docelowe 44 px dla elementów dotykowych.
 - [ ] **Step 6: Weryfikacja + Commit** `feat: PWA, offline, backup, motion polish`.
