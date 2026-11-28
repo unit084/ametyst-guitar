@@ -20,7 +20,10 @@
   --c-on-led: #1b1029;     /* text on an LED-filled button */
   --c-ok: #3ee28a;         /* in tune */
   --c-ok-glow: rgb(62 226 138 / 0.45);
-  --c-warn: #ff6b3d;       /* off / clip */
+  --c-warn: #ff6b3d;       /* off / clip / budget exhausted */
+  --c-warn-glow: rgb(255 107 61 / 0.45);
+  --c-amber: #ffb238;      /* caution: budget nearly used */
+  --c-amber-glow: rgb(255 178 56 / 0.45);
 
   /* Type */
   --f-display: "Barlow Condensed", "SF Pro Display", system-ui, sans-serif;
