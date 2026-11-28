@@ -3,6 +3,11 @@
   import TunerTab from "./tuner/TunerTab.svelte";
   import GearTab from "./gear/GearTab.svelte";
   import PracticeTab from "./practice/PracticeTab.svelte";
+  import { onDestroy } from "svelte";
+  import { ERROR_COPY } from "./claude/errors";
+  import { BUDGET_USD, budgetState, monthSpendUsd, onUsageChange } from "./claude/usage";
+  import Settings from "./settings/Settings.svelte";
+  import { loadSettings, onSettingsChange } from "./settings/settings";
 
   type TabId = "tuner" | "tone" | "practice" | "gear" | "chat";
 
@@ -19,8 +24,24 @@
   let tab = $state<TabId>(load("tab", "tuner", isTab));
   let settingsOpen = $state(false);
 
-  // Tabs visible in the bar. Task 9 filters "chat" when the parent disables it.
-  const visibleTabs = $derived(TABS);
+  let chatEnabled = $state(loadSettings().chatEnabled);
+  let budget = $state(budgetState());
+  let spent = $state(monthSpendUsd());
+  const offSettings = onSettingsChange((s) => (chatEnabled = s.chatEnabled));
+  const offUsage = onUsageChange(() => {
+    budget = budgetState();
+    spent = monthSpendUsd();
+  });
+  onDestroy(() => {
+    offSettings();
+    offUsage();
+  });
+
+  // The parent can switch the chat off in Settings; the bar then has 4 tabs.
+  const visibleTabs = $derived(chatEnabled ? TABS : TABS.filter((t) => t.id !== "chat"));
+  $effect(() => {
+    if (!chatEnabled && tab === "chat") select("tuner");
+  });
 
   function select(id: TabId) {
     tab = id;
@@ -73,6 +94,14 @@
     </button>
   </header>
 
+  {#if budget !== "ok"}
+    <button class="budget-bar" data-state={budget} onclick={() => (settingsOpen = true)}>
+      {budget === "exhausted"
+        ? ERROR_COPY.limit
+        : `Wykorzystano ${spent.toFixed(2).replace(".", ",")} z ${BUDGET_USD},00 USD w tym miesiącu.`}
+    </button>
+  {/if}
+
   <main class="content">
     {#if tab === "tuner"}
       <TunerTab />
@@ -106,11 +135,7 @@
 {#if settingsOpen}
   <div class="sheet-backdrop" role="presentation" onclick={() => (settingsOpen = false)}></div>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-    <div class="sheet-head">
-      <h2 id="settings-title">Ustawienia</h2>
-      <button class="text-btn" onclick={() => (settingsOpen = false)}>Zamknij</button>
-    </div>
-    <p class="dim">Klucz API, licznik kosztów i instrukcja dla rodzica pojawią się w kolejnej wersji.</p>
+    <Settings onclose={() => (settingsOpen = false)} />
   </div>
 {/if}
 
@@ -283,28 +308,19 @@
     animation: sheet-in var(--dur-slow) var(--ease-out);
   }
 
-  .sheet-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .sheet-head h2 {
-    margin: 0;
-    font-family: var(--f-display);
-    font-weight: 600;
-    font-size: var(--fs-lg);
-  }
-
-  .text-btn {
-    min-height: var(--tap);
-    padding: 0 var(--sp-3);
-    border: 0;
+  .budget-bar {
+    margin: 0 var(--sp-4) var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+    border: 1px solid var(--c-amber);
+    border-radius: var(--r-md);
     background: transparent;
-    color: var(--c-led);
+    color: var(--c-amber);
+    font-size: var(--fs-sm);
+    text-align: left;
   }
-
-  .dim {
-    color: var(--c-text-dim);
+  .budget-bar[data-state="exhausted"] {
+    border-color: var(--c-warn);
+    color: var(--c-warn);
   }
 
   @keyframes sheet-in {
