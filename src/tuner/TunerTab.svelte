@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import { findTuning, loadHeadstock, rememberTuning } from "../audio/customTunings";
   import { createMic, type MicState } from "../audio/mic";
+  import { midiToName } from "../audio/notes";
   import { PitchTracker, type PitchPhase } from "../audio/pitch";
   import { getAudio, pluck } from "../audio/synth";
-  import { TUNINGS } from "../audio/tunings";
   import { load, save } from "../lib/storage";
   import { burst } from "./particles";
   import Headstock from "./Headstock.svelte";
@@ -12,6 +13,7 @@
   import { createScreenLock } from "./screenLock";
   import { displayCents, instruction, TraceBuffer } from "./trace";
   import TraceView from "./TraceView.svelte";
+  import TuningSheet from "./TuningSheet.svelte";
 
   const MODES: { id: TunerMode; label: string }[] = [
     { id: "auto", label: "Auto" },
@@ -19,15 +21,17 @@
     { id: "chromatic", label: "Chromatyczny" },
   ];
 
-  const isTuningId = (v: unknown): v is string => typeof v === "string" && TUNINGS.some((t) => t.id === v);
+  const isString = (v: unknown): v is string => typeof v === "string";
   const isMode = (v: unknown): v is TunerMode => MODES.some((m) => m.id === v);
 
-  let tuningId = $state(load("tuning", "standard", isTuningId));
   let mode = $state<TunerMode>(load("tuner-mode", "auto", isMode));
   let manualIndex = $state(0);
   let tuned = $state(new Set<number>());
 
-  const tuning = $derived(TUNINGS.find((t) => t.id === tuningId) ?? TUNINGS[0]);
+  // A deleted own tuning falls back to standard.
+  let tuning = $state.raw(findTuning(load("tuning", "standard", isString)));
+  let headstock = $state(loadHeadstock());
+  let sheetOpen = $state(false);
 
   const mic = createMic();
   // Keep the screen on while tuning (Safari 16.4+).
@@ -166,10 +170,23 @@
     tracker.update(null, 0);
   }
 
+  function openSheet() {
+    stopTone();
+    sheetOpen = true;
+  }
+
+  /** Own tunings changed: the current one may have been edited or deleted. */
+  function refreshTuning() {
+    const next = findTuning(tuning.id);
+    if (next.id !== tuning.id || next.strings.join() !== tuning.strings.join()) pickTuning(next.id);
+    else tuning = next;
+  }
+
   function pickTuning(id: string) {
     stopTone();
-    tuningId = id;
-    save("tuning", id);
+    tuning = findTuning(id);
+    save("tuning", tuning.id);
+    rememberTuning(tuning.id);
     startOver();
     restart();
   }
@@ -207,13 +224,12 @@
 <svelte:document onvisibilitychange={() => document.visibilityState === "visible" && screenLock.refresh()} />
 
 <div class="tuner">
-  <div class="tunings" role="radiogroup" aria-label="Strojenie">
-    {#each TUNINGS as t (t.id)}
-      <button class="chip" role="radio" aria-checked={t.id === tuningId} class:on={t.id === tuningId} onclick={() => pickTuning(t.id)}>
-        {t.label}
-      </button>
-    {/each}
-  </div>
+  <button class="current" aria-haspopup="dialog" onclick={openSheet}>
+    <span class="current-name">{tuning.label}</span>
+    <span class="current-notes">{tuning.strings.map((m) => midiToName(m).replace(/-?\d+$/, "")).join(" ")}</span>
+    <span class="chevron" aria-hidden="true">▾</span>
+    <span class="visually-hidden">, zmień strojenie</span>
+  </button>
 
   <div class="modes" role="radiogroup" aria-label="Tryb">
     {#each MODES as m (m.id)}
@@ -284,6 +300,7 @@
       selectable={mode === "manual"}
       {playing}
       onselect={playString}
+      layout={headstock}
     />
     <!-- Beside the headstock, so it is reachable without scrolling. -->
     {#if tuned.size}
@@ -292,6 +309,18 @@
   </div>
 </div>
 
+{#if sheetOpen}
+  <TuningSheet
+    current={tuning}
+    layout={headstock}
+    onpick={pickTuning}
+    onlayout={(style) => (headstock = style)}
+    onclose={() => (sheetOpen = false)}
+    onchanged={refreshTuning}
+    onplay={() => reference.start(performance.now())}
+  />
+{/if}
+
 <style>
   .tuner {
     display: flex;
@@ -299,33 +328,44 @@
     gap: var(--sp-2);
   }
 
-  .tunings {
-    display: flex;
-    gap: var(--sp-2);
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin: 0 calc(-1 * var(--sp-4));
-    padding: 0 var(--sp-4);
-  }
-  .tunings::-webkit-scrollbar {
-    display: none;
-  }
-
-  .chip {
-    flex: none;
+  /* Header of the tuner: the current tuning, tap to change. */
+  .current {
     min-height: var(--tap);
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
     padding: 0 var(--sp-3);
     border: 1px solid var(--c-line);
-    border-radius: 999px;
-    background: transparent;
+    border-radius: var(--r-md);
+    background: var(--c-surface);
+    text-align: left;
+  }
+  .current-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: var(--fs-lg);
+  }
+  .current-notes {
+    flex: none;
     color: var(--c-text-dim);
     font-size: var(--fs-sm);
-    white-space: nowrap;
+    letter-spacing: 0.06em;
   }
-  .chip.on {
-    border-color: var(--c-led);
-    color: var(--c-text);
-    background: var(--c-led-soft);
+  .chevron {
+    color: var(--c-led);
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .modes {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { validateTone, type ToneResult } from "../claude/toneSchema";
+import { listCustom, loadHeadstock, newTuning, saveCustom, saveHeadstock } from "../audio/customTunings";
 import { addPedal, defaultRig, loadRig, saveRig } from "../gear/rig";
 import { memoryStorage } from "../test/memoryStorage";
 import { listSaved, saveTone } from "../tone/saved";
@@ -41,9 +42,9 @@ function seed() {
 const snapshot = () => JSON.stringify([loadRig(), listSaved(), loadSettings()]);
 
 describe("exportBackup", () => {
-  it("carries rig and tones only: settings belong to this phone", () => {
+  it("carries rig, tones, own tunings and headstock — never settings", () => {
     seed();
-    expect(Object.keys(JSON.parse(exportBackup())).sort()).toEqual(["rig", "tones", "version"]);
+    expect(Object.keys(JSON.parse(exportBackup())).sort()).toEqual(["headstock", "rig", "tones", "tunings", "version"]);
   });
 
   it("never contains the API key", () => {
@@ -150,6 +151,51 @@ describe("importBackup", () => {
     };
     expect(importBackup(text).ok).toBe(false);
     expect(snapshot()).toBe(before);
+  });
+});
+
+describe("own tunings in backups", () => {
+  const strings = [38, 45, 50, 54, 57, 62];
+
+  function seedTunings() {
+    seed();
+    saveCustom(newTuning("Utwór", strings));
+    saveHeadstock("split");
+  }
+
+  it("restores them", () => {
+    seedTunings();
+    const text = exportBackup();
+    const mine = listCustom();
+    storage.clear();
+    expect(importBackup(text)).toEqual({ ok: true });
+    expect(listCustom()).toEqual(mine);
+    expect(loadHeadstock()).toBe("split");
+  });
+
+  it("leaves them alone when an older file has no such fields", () => {
+    seedTunings();
+    const data = JSON.parse(exportBackup());
+    delete data.tunings;
+    delete data.headstock;
+    const mine = listCustom();
+    expect(importBackup(JSON.stringify(data))).toEqual({ ok: true });
+    expect(listCustom()).toEqual(mine);
+    expect(loadHeadstock()).toBe("split");
+  });
+
+  it.each([
+    ["a repeated id", (d: any) => d.tunings.push(d.tunings[0])],
+    ["a note out of range", (d: any) => (d.tunings[0].strings[0] = 20)],
+    ["tunings that are not a list", (d: any) => (d.tunings = {})],
+    ["an unknown headstock", (d: any) => (d.headstock = "12")],
+  ])("rejects %s and leaves the data alone", (_name, break_) => {
+    seedTunings();
+    const data = JSON.parse(exportBackup());
+    break_(data);
+    const before = JSON.stringify([listCustom(), loadHeadstock(), loadRig(), listSaved()]);
+    expect(importBackup(JSON.stringify(data)).ok).toBe(false);
+    expect(JSON.stringify([listCustom(), loadHeadstock(), loadRig(), listSaved()])).toBe(before);
   });
 });
 

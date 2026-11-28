@@ -64,7 +64,7 @@
   }
 </script>
 
-<p class="dim">Sprzęt i zapisane brzmienia. Klucz API i ustawienie czatu zostają w tym telefonie.</p>
+<p class="dim">Sprzęt, zapisane brzmienia i własne strojenia. Klucz API i ustawienie czatu zostają w tym telefonie.</p>
 <div class="row">
   <button onclick={download}>Eksportuj kopię</button>
   <label class="file">
@@ -74,7 +74,7 @@
 </div>
 {#if pending}
   <div class="confirm" role="alertdialog" aria-label="Potwierdź import">
-    <p>Zastąpić obecny sprzęt i zapisane brzmienia zawartością kopii? Brzmień w kopii: {pending.tones}.</p>
+    <p>Zastąpić obecny sprzęt, zapisane brzmienia i własne strojenia zawartością kopii? Brzmień w kopii: {pending.tones}.</p>
     <div class="row">
       <button onclick={() => (pending = null)}>Anuluj</button>
       <button class="danger" onclick={restore}>Zastąp dane</button>
