@@ -77,7 +77,7 @@ function isDef(v: unknown): v is DeviceDef {
   );
 }
 
-function isRig(v: unknown): v is Rig {
+export function isRig(v: unknown): v is Rig {
   return (
     isObj(v) &&
     isStr(v.guitarId) &&

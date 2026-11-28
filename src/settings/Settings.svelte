@@ -3,6 +3,7 @@
   import { testKey } from "../claude/client";
   import { ERROR_COPY, type ErrorKind } from "../claude/errors";
   import { BUDGET_USD, budgetState, monthSpendUsd, onUsageChange } from "../claude/usage";
+  import BackupSection from "./BackupSection.svelte";
   import { loadSettings, saveSettings, type Settings } from "./settings";
 
   type Props = { onclose: () => void };
@@ -143,6 +144,11 @@
       <span class="knob"></span>
     </button>
   </div>
+</section>
+
+<section class="block" aria-labelledby="backup-h">
+  <h3 id="backup-h">Kopia zapasowa</h3>
+  <BackupSection />
 </section>
 
 <section class="block" aria-labelledby="parent-h">

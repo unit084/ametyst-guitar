@@ -1,0 +1,122 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { validateTone, type ToneResult } from "../claude/toneSchema";
+import { addPedal, defaultRig, loadRig, saveRig } from "../gear/rig";
+import { memoryStorage } from "../test/memoryStorage";
+import { listSaved, saveTone } from "../tone/saved";
+import { exportBackup, importBackup, readBackup } from "./backup";
+import { loadSettings, saveSettings } from "./settings";
+
+const tone = (song: string): ToneResult =>
+  validateTone(
+    {
+      status: "ok",
+      candidates: [],
+      song,
+      artist: "A",
+      part: "riff",
+      originalRig: "x",
+      guitar: { pickup: "Mostek", volume: 10, tone: 7, note: "" },
+      chain: [{ deviceId: "boss-ds-2", enabled: true, settings: [{ control: "dist", value: 7 }], note: "" }],
+      accuracy: { overall: 70, breakdown: [{ area: "przester", score: 60, why: "y" }], upgrades: [] },
+      summary: "s",
+      playingTips: ["t"],
+    },
+    defaultRig(),
+  );
+
+let storage: Storage;
+beforeEach(() => {
+  storage = memoryStorage();
+  vi.stubGlobal("localStorage", storage);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function seed() {
+  saveRig(addPedal(defaultRig(), "boss-sd-1"));
+  saveTone(tone("Pierwsza"));
+  saveTone(tone("Druga"));
+  saveSettings({ apiKey: "sk-ant-secret-123", chatEnabled: false });
+}
+
+const snapshot = () => JSON.stringify([loadRig(), listSaved(), loadSettings()]);
+
+describe("exportBackup", () => {
+  it("never contains the API key", () => {
+    seed();
+    const text = exportBackup();
+    expect(text).not.toContain("sk-ant-secret-123");
+    expect(text).not.toContain("apiKey");
+    expect(JSON.parse(text)).toMatchObject({ version: 1, settings: { chatEnabled: false } });
+  });
+});
+
+describe("importBackup", () => {
+  it("restores rig, tones and the chat switch, keeping this phone's key", () => {
+    seed();
+    const text = exportBackup();
+    const before = [loadRig(), listSaved()];
+    storage.clear();
+    saveSettings({ apiKey: "sk-ant-other", chatEnabled: true });
+
+    expect(importBackup(text)).toEqual({ ok: true });
+    expect([loadRig(), listSaved()]).toEqual(before);
+    expect(loadSettings()).toEqual({ apiKey: "sk-ant-other", chatEnabled: false });
+  });
+
+  it("ignores a key smuggled into the file", () => {
+    seed();
+    const data = JSON.parse(exportBackup());
+    data.settings.apiKey = "sk-evil";
+    importBackup(JSON.stringify(data));
+    expect(loadSettings().apiKey).toBe("sk-ant-secret-123");
+  });
+
+  const good = () => {
+    seed();
+    return JSON.parse(exportBackup());
+  };
+
+  it.each([
+    ["broken JSON", () => "{nie"],
+    ["not an object", () => "[1]"],
+    ["wrong version", () => JSON.stringify({ ...good(), version: 2 })],
+    ["bad rig", () => JSON.stringify({ ...good(), rig: { pedals: 1 } })],
+    ["tones not a list", () => JSON.stringify({ ...good(), tones: {} })],
+    ["half a tone", () => JSON.stringify({ ...good(), tones: [{ id: "a", savedAt: "b", result: { song: "x" } }] })],
+    ["missing settings", () => JSON.stringify({ ...good(), settings: null })],
+  ])("rejects %s and leaves the data alone", (_name, make) => {
+    seed();
+    const text = make();
+    const before = snapshot();
+    const result = importBackup(text);
+    expect(result.ok).toBe(false);
+    expect(result.ok === false && result.reason).toBeTruthy();
+    expect(snapshot()).toBe(before);
+  });
+
+  it("puts the old data back when the phone refuses a write", () => {
+    seed();
+    const text = exportBackup();
+    storage.clear();
+    saveTone(tone("Stara"));
+    const before = snapshot();
+    const real = storage.setItem;
+    storage.setItem = (k, v) => {
+      if (k.endsWith("tones") && v.includes("Druga")) throw new DOMException("full", "QuotaExceededError");
+      real(k, v);
+    };
+    expect(importBackup(text).ok).toBe(false);
+    expect(snapshot()).toBe(before);
+  });
+});
+
+describe("readBackup", () => {
+  it("describes a file without writing anything", () => {
+    seed();
+    const text = exportBackup();
+    storage.clear();
+    const read = readBackup(text);
+    expect(read.ok && read.data.tones.length).toBe(2);
+    expect(listSaved()).toEqual([]);
+  });
+});
