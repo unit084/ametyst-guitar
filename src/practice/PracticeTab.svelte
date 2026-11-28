@@ -4,12 +4,14 @@
   import Chords from "./Chords.svelte";
   import Metronome from "./Metronome.svelte";
   import NoteGame from "./NoteGame.svelte";
+  import Scene from "./Scene.svelte";
 
   const SECTIONS = [
     { id: "metronome", label: "Metronom" },
     { id: "chords", label: "Akordy" },
     { id: "game", label: "Gra" },
     { id: "capo", label: "Kapo" },
+    { id: "scene", label: "Scena" },
   ] as const;
   type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -35,6 +37,8 @@
   <Chords />
 {:else if section === "capo"}
   <Capo />
+{:else if section === "scene"}
+  <Scene />
 {:else}
   <NoteGame />
 {/if}
