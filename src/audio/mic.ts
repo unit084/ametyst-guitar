@@ -1,0 +1,170 @@
+/**
+ * Microphone + AudioContext lifecycle for iOS Safari.
+ *
+ * - start() must be called from a user gesture: the AudioContext is created
+ *   and resumed synchronously inside that gesture, before awaiting the mic.
+ * - Safari suspends/interrupts the context when the screen locks or the app
+ *   goes to the background, and may end the mic track. Both map to
+ *   "suspended"; resume() (from a tap) restores it without a reload.
+ */
+export type MicState = "idle" | "starting" | "running" | "suspended" | "denied" | "unsupported" | "error";
+
+type GetUserMedia = (c: MediaStreamConstraints) => Promise<MediaStream>;
+
+export type MicDeps = {
+  getUserMedia?: GetUserMedia;
+  createContext?: () => AudioContext;
+};
+
+export type Mic = {
+  state: () => MicState;
+  onState(fn: (s: MicState) => void): () => void;
+  start(): Promise<void>;
+  resume(): Promise<void>;
+  stop(): void;
+  read(buf: Float32Array<ArrayBuffer>): boolean;
+  sampleRate(): number;
+};
+
+const FFT_SIZE = 4096;
+
+const CONSTRAINTS: MediaStreamConstraints = {
+  audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+};
+
+function defaultGetUserMedia(): GetUserMedia | undefined {
+  const md = globalThis.navigator?.mediaDevices;
+  return md?.getUserMedia ? (c) => md.getUserMedia(c) : undefined;
+}
+
+function defaultCreateContext(): AudioContext {
+  return new AudioContext({ latencyHint: "interactive" });
+}
+
+export function createMic(deps: MicDeps = {}): Mic {
+  const getUserMedia = deps.getUserMedia ?? defaultGetUserMedia();
+  const createContext = deps.createContext ?? defaultCreateContext;
+
+  let current: MicState = "idle";
+  const listeners = new Set<(s: MicState) => void>();
+  let ctx: AudioContext | null = null;
+  let stream: MediaStream | null = null;
+  let source: MediaStreamAudioSourceNode | null = null;
+  let analyser: AnalyserNode | null = null;
+
+  function set(s: MicState) {
+    if (s === current) return;
+    current = s;
+    for (const fn of listeners) fn(s);
+  }
+
+  function trackEnded(): boolean {
+    const t = stream?.getAudioTracks()[0];
+    return !t || t.readyState === "ended";
+  }
+
+  function onContextState() {
+    if (!ctx) return;
+    if (ctx.state === "running") {
+      if (current === "suspended" && !trackEnded()) set("running");
+    } else if (current === "running") {
+      set("suspended");
+    }
+  }
+
+  function onVisibility() {
+    if (!ctx || current !== "running") return;
+    if (globalThis.document?.visibilityState === "visible" && (ctx.state !== "running" || trackEnded())) {
+      set("suspended");
+    }
+  }
+
+  async function acquire(): Promise<void> {
+    if (!ctx || !getUserMedia) return;
+    stream?.getTracks().forEach((t) => t.stop());
+    source?.disconnect();
+    stream = await getUserMedia(CONSTRAINTS);
+    const track = stream.getAudioTracks()[0];
+    if (track) {
+      track.onended = () => {
+        if (current === "running") set("suspended");
+      };
+    }
+    source = ctx.createMediaStreamSource(stream);
+    if (!analyser) {
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = FFT_SIZE;
+    }
+    source.connect(analyser);
+  }
+
+  function failWith(e: unknown) {
+    const name = (e as { name?: string } | null)?.name;
+    set(name === "NotAllowedError" || name === "SecurityError" ? "denied" : "error");
+  }
+
+  return {
+    state: () => current,
+
+    onState(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+
+    async start() {
+      if (current === "running" || current === "starting") return;
+      if (!getUserMedia) {
+        set("unsupported");
+        return;
+      }
+      set("starting");
+      globalThis.document?.addEventListener?.("visibilitychange", onVisibility);
+      try {
+        // Create + resume inside the gesture, before any await.
+        ctx ??= createContext();
+        ctx.onstatechange = onContextState;
+        const resumed = ctx.resume();
+        await acquire();
+        await resumed;
+        set(ctx.state === "running" ? "running" : "suspended");
+      } catch (e) {
+        failWith(e);
+      }
+    },
+
+    async resume() {
+      if (!ctx) return this.start();
+      try {
+        const resumed = ctx.resume();
+        if (trackEnded()) await acquire();
+        await resumed;
+        set(ctx.state === "running" ? "running" : "suspended");
+      } catch (e) {
+        failWith(e);
+      }
+    },
+
+    stop() {
+      stream?.getTracks().forEach((t) => t.stop());
+      source?.disconnect();
+      if (ctx) {
+        ctx.onstatechange = null;
+        void ctx.close().catch(() => {});
+      }
+      stream = null;
+      source = null;
+      analyser = null;
+      ctx = null;
+      globalThis.document?.removeEventListener?.("visibilitychange", onVisibility);
+      set("idle");
+    },
+
+    read(buf) {
+      if (current !== "running" || !analyser) return false;
+      analyser.getFloatTimeDomainData(buf);
+      return true;
+    },
+
+    sampleRate: () => ctx?.sampleRate ?? 48000,
+  };
+}

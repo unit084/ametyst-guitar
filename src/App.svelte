@@ -1,5 +1,6 @@
 <script lang="ts">
   import { load, save } from "./lib/storage";
+  import TunerTab from "./tuner/TunerTab.svelte";
 
   type TabId = "tuner" | "tone" | "practice" | "gear" | "chat";
 
@@ -69,7 +70,7 @@
 
   <main class="content">
     {#if tab === "tuner"}
-      <section class="placeholder"><p>Stroik pojawi się w kolejnej wersji.</p></section>
+      <TunerTab />
     {:else if tab === "tone"}
       <section class="placeholder"><p>Dobór brzmienia pojawi się w kolejnej wersji.</p></section>
     {:else if tab === "practice"}
