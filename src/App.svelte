@@ -1,6 +1,7 @@
 <script lang="ts">
   import { load, save } from "./lib/storage";
   import TunerTab from "./tuner/TunerTab.svelte";
+  import GearTab from "./gear/GearTab.svelte";
 
   type TabId = "tuner" | "tone" | "practice" | "gear" | "chat";
 
@@ -76,7 +77,7 @@
     {:else if tab === "practice"}
       <section class="placeholder"><p>Metronom, akordy i gra pojawią się w kolejnej wersji.</p></section>
     {:else if tab === "gear"}
-      <section class="placeholder"><p>Twój sprzęt pojawi się w kolejnej wersji.</p></section>
+      <GearTab />
     {:else if tab === "chat"}
       <section class="placeholder"><p>Czat z Claude pojawi się w kolejnej wersji.</p></section>
     {/if}
