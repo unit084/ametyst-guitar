@@ -342,7 +342,7 @@ Testy obok modułów: `src/**/<nazwa>.test.ts`.
 - Modify: `index.html`, `src/settings/Settings.svelte`, style animacji
 
 **Interfaces:**
-- Produces (`backup.ts`): `exportBackup(): string` (JSON `{ version: 1, rig, tones, settings: { chatEnabled } }` — **bez klucza API**); `importBackup(json: string): { ok: true } | { ok: false; reason: string }` (walidacja; nie nadpisuje danych przy błędzie).
+- Produces (`backup.ts`): `exportBackup(): string` (JSON `{ version: 1, rig, tones }` — **bez klucza API i bez ustawień rodzica** (pole `settings` ze starych kopii ignorowane)); `importBackup(json: string): { ok: true } | { ok: false; reason: string }` (walidacja; nie nadpisuje danych przy błędzie).
 
 - [ ] **Step 1: Testy backup**: eksport nie zawiera `apiKey`; round-trip eksport → import odtwarza sprzęt i brzmienia; import uszkodzonego JSON / złej wersji → `ok:false`, dane bez zmian.
 - [ ] **Step 2: FAIL → implementacja → PASS.**
