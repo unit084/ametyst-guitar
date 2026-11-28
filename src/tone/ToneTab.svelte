@@ -7,6 +7,7 @@
   import { findDef } from "../gear/catalog";
   import { loadRig } from "../gear/rig";
   import { loadSettings, onSettingsChange } from "../settings/settings";
+  import NoKeyCard from "../settings/NoKeyCard.svelte";
   import AccuracyMeter from "./AccuracyMeter.svelte";
   import SavedTones from "./SavedTones.svelte";
   import { deleteSaved, listSaved, saveTone, type SavedTone } from "./saved";
@@ -131,11 +132,7 @@
 
 <div class="tone">
   {#if !hasKey}
-    <section class="card nokey">
-      <p class="lead">Dobór brzmienia działa przez Claude i potrzebuje klucza API.</p>
-      <p class="dim">Rodzic wkleja klucz raz w Ustawieniach. Instrukcja jest tam krok po kroku.</p>
-      <button class="primary" onclick={onopensettings}>Otwórz ustawienia</button>
-    </section>
+    <NoKeyCard what="Dobór brzmienia" {onopensettings} />
   {:else}
     <form
       class="ask"
@@ -321,10 +318,6 @@
   }
   .card.error p {
     margin: 0 0 var(--sp-3);
-  }
-  .nokey .primary {
-    margin-top: var(--sp-3);
-    width: 100%;
   }
 
   .ask,
