@@ -1,19 +1,17 @@
-/** Backup of the rig, saved tones and the chat switch. Never the API key. */
+/**
+ * Backup of the rig and saved tones. Settings stay on the phone: never the API
+ * key, and not the chat switch either — it is the parent's, a file must not
+ * flip it. Older files with `settings` are accepted and that part ignored.
+ */
 import type { ToneResult } from "../claude/toneSchema";
 import { isRig, loadRig, type Rig } from "../gear/rig";
 import { save } from "../lib/storage";
 import { listSaved, type SavedTone } from "../tone/saved";
-import { loadSettings, saveSettings } from "./settings";
 
-export type Backup = { version: 1; rig: Rig; tones: SavedTone[]; settings: { chatEnabled: boolean } };
+export type Backup = { version: 1; rig: Rig; tones: SavedTone[] };
 
 export function exportBackup(): string {
-  const backup: Backup = {
-    version: 1,
-    rig: loadRig(),
-    tones: listSaved(),
-    settings: { chatEnabled: loadSettings().chatEnabled },
-  };
+  const backup: Backup = { version: 1, rig: loadRig(), tones: listSaved() };
   return JSON.stringify(backup, null, 2);
 }
 
@@ -53,11 +51,11 @@ export function readBackup(json: string): { ok: true; data: Backup } | Failure {
   }
   if (!isObj(raw)) return fail("To nie jest plik kopii z Ametyst.");
   if (raw.version !== 1) return fail("Ta kopia pochodzi z innej wersji aplikacji.");
-  const { rig, tones, settings } = raw;
-  if (!isRig(rig) || !Array.isArray(tones) || !tones.every(isTone) || !isObj(settings) || typeof settings.chatEnabled !== "boolean") {
+  const { rig, tones } = raw;
+  if (!isRig(rig) || !Array.isArray(tones) || !tones.every(isTone)) {
     return fail("Plik kopii jest uszkodzony. Nic nie zostało zmienione.");
   }
-  return { ok: true, data: { version: 1, rig, tones: tones.slice(0, 100), settings: { chatEnabled: settings.chatEnabled } } };
+  return { ok: true, data: { version: 1, rig, tones: tones.slice(0, 100) } };
 }
 
 export function importBackup(json: string): { ok: true } | Failure {
@@ -70,7 +68,5 @@ export function importBackup(json: string): { ok: true } | Failure {
     save("tones", before.tones);
     return { ok: false, reason: "Telefon nie pozwolił zapisać danych. Nic nie zostało zmienione." };
   }
-  // Spread keeps the key that is already on this phone.
-  saveSettings({ ...loadSettings(), chatEnabled: read.data.settings.chatEnabled });
   return { ok: true };
 }

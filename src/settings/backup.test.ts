@@ -41,17 +41,22 @@ function seed() {
 const snapshot = () => JSON.stringify([loadRig(), listSaved(), loadSettings()]);
 
 describe("exportBackup", () => {
+  it("carries rig and tones only: settings belong to this phone", () => {
+    seed();
+    expect(Object.keys(JSON.parse(exportBackup())).sort()).toEqual(["rig", "tones", "version"]);
+  });
+
   it("never contains the API key", () => {
     seed();
     const text = exportBackup();
     expect(text).not.toContain("sk-ant-secret-123");
     expect(text).not.toContain("apiKey");
-    expect(JSON.parse(text)).toMatchObject({ version: 1, settings: { chatEnabled: false } });
+    expect(text).not.toContain("chatEnabled");
   });
 });
 
 describe("importBackup", () => {
-  it("restores rig, tones and the chat switch, keeping this phone's key", () => {
+  it("restores rig and tones, leaving this phone's key and chat switch alone", () => {
     seed();
     const text = exportBackup();
     const before = [loadRig(), listSaved()];
@@ -60,15 +65,18 @@ describe("importBackup", () => {
 
     expect(importBackup(text)).toEqual({ ok: true });
     expect([loadRig(), listSaved()]).toEqual(before);
-    expect(loadSettings()).toEqual({ apiKey: "sk-ant-other", chatEnabled: false });
+    expect(loadSettings()).toEqual({ apiKey: "sk-ant-other", chatEnabled: true });
   });
 
-  it("ignores a key smuggled into the file", () => {
+  // Older files carry `settings`; a hand-edited one could carry a key too.
+  it.each([true, false])("ignores settings in the file (chatEnabled %s)", (chatEnabled) => {
     seed();
     const data = JSON.parse(exportBackup());
-    data.settings.apiKey = "sk-evil";
-    importBackup(JSON.stringify(data));
-    expect(loadSettings().apiKey).toBe("sk-ant-secret-123");
+    data.settings = { chatEnabled, apiKey: "sk-evil" };
+    saveSettings({ apiKey: "sk-ant-secret-123", chatEnabled: !chatEnabled });
+
+    expect(importBackup(JSON.stringify(data))).toEqual({ ok: true });
+    expect(loadSettings()).toEqual({ apiKey: "sk-ant-secret-123", chatEnabled: !chatEnabled });
   });
 
   const good = () => {
@@ -83,7 +91,6 @@ describe("importBackup", () => {
     ["bad rig", () => JSON.stringify({ ...good(), rig: { pedals: 1 } })],
     ["tones not a list", () => JSON.stringify({ ...good(), tones: {} })],
     ["half a tone", () => JSON.stringify({ ...good(), tones: [{ id: "a", savedAt: "b", result: { song: "x" } }] })],
-    ["missing settings", () => JSON.stringify({ ...good(), settings: null })],
   ])("rejects %s and leaves the data alone", (_name, make) => {
     seed();
     const text = make();

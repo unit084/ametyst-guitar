@@ -64,7 +64,7 @@
   }
 </script>
 
-<p class="dim">Sprzęt, zapisane brzmienia i ustawienie czatu. Bez klucza API.</p>
+<p class="dim">Sprzęt i zapisane brzmienia. Klucz API i ustawienie czatu zostają w tym telefonie.</p>
 <div class="row">
   <button onclick={download}>Eksportuj kopię</button>
   <label class="file">
