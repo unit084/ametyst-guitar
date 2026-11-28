@@ -352,3 +352,38 @@ Testy obok modułów: `src/**/<nazwa>.test.ts`.
 - [ ] **Step 6: Weryfikacja + Commit** `feat: PWA, offline, backup, motion polish`.
 
 **🔶 CHECKPOINT 5 (ojciec, potem iPhone 16 syna):** dodanie do ekranu głównego, praca w trybie samolotowym (stroik/ćwiczenia), kopia zapasowa, wrażenie ogólne. Następnie przekazanie linku synowi.
+
+---
+
+## ETAP 6 — poprawki po teście ojca (2026-11-28)
+
+Uwagi ojca po porównaniu z GuitarTuną: obecny stroik jest mniej intuicyjny, a odczyty czasem różnią się od GuitarTuny.
+
+**Zasada:** przenosimy *wzorce interakcji*, które ułatwiają strojenie. Nie kopiujemy wyglądu, grafik, kolorów ani nazw GuitarTuny. Wszystko rysujemy po swojemu, w stylu Ametyst (tokeny z `tokens.css`).
+
+### Task 14: Stroik v2 — czytelniejszy układ (Sonnet)
+
+**Files:** Modify `src/tuner/TunerTab.svelte`; Create `src/tuner/trace.ts`, `src/tuner/trace.test.ts`, `src/tuner/Headstock.svelte`, `src/tuner/TraceView.svelte`; usuń `TunerDial.svelte` i `StringRow.svelte`, jeśli nie są już potrzebne.
+
+**Interfaces:**
+- `instruction(cents: number | null): { label: "Podkręć" | "Popuść" | "Czysto" | null; tone: "far" | "near" | "ok" | null }`: |c| ≤ 5 → Czysto/ok; c < 0 → Podkręć; c > 0 → Popuść; tone near dla |c| ≤ 15, far powyżej.
+- `class TraceBuffer { constructor(windowMs = 3000); push(cents: number | null, tMs: number): void; points(nowMs: number): { ageMs: number; cents: number | null }[] }` (przycina starsze niż okno; `null` to przerwa w linii).
+- `displayCents(c: number): string`: liczba całkowita ze znakiem, np. „−6”, „+51”, „0”.
+
+**Układ od góry:** wybór strojenia + przełącznik Auto/Ręcznie (+ Chromatyczny) → **bąbel wskaźnika** pośrodku (liczba centów jako liczba całkowita, obok słowo „Podkręć”/„Popuść”, a przy |c| ≤ 5 znaczek ✓; kolor wg `tone`) → symbole ♭ po lewej i ♯ po prawej krawędzi → **ślad wysokości**: pionowa linia przewijająca się w dół z ostatnich 3 s, x = centy (±50, przycięte), środkowa prowadnica, kolor odcinków wg tonu → plakietka z nazwą nuty (w trybie chromatycznym z oktawą) → **główka gitary** (własna ilustracja SVG, 6 kluczy w rzędzie, styl Ametyst) z podświetlonym kluczem aktywnej struny i delikatnym drganiem jej struny → **kolumna 6 przycisków strun** po lewej (wysokie e na górze, jak w tabulaturze); tap = wybór struny w trybie ręcznym; nastrojona struna dostaje zielony pierścień → przycisk „Od nowa” (pojawia się po pierwszej nastrojonej strunie, czyści znaczniki).
+
+Zostają bez zmian: stany mikrofonu, „Wznów”, wake lock, `burst` przy nastrojeniu, reduced motion (ślad zostaje, bo niesie informację, ale bez drgań i iskier).
+
+- [ ] Testy `trace.test.ts`: `instruction(-6)` → Podkręć/near; `(+51)` → Popuść/far; `(4.9)` → Czysto/ok; `(null)` → null; `displayCents(-6.4)` = „−6”, `(0.3)` = „0”; `TraceBuffer` po 3,5 s zwraca tylko punkty z ostatnich 3 s, a `null` zostaje w `points`.
+- [ ] FAIL → implementacja → PASS → układ 390 px (zrzut w Chrome) → commit `feat: tuner v2 layout with pitch trace and headstock`.
+
+### Task 15: Dokładność odczytu względem GuitarTuny (Opus, po Task 9) — skill superpowers:systematic-debugging
+
+Najpierw ustal przyczynę, dopiero potem poprawiaj. Hipotezy do sprawdzenia, każdą na danych:
+1. **Atak struny:** przez pierwsze ~100–300 ms po szarpnięciu dźwięk jest wyższy. Jeśli pokazujemy odczyty z ataku, wynik różni się od stroika, który je pomija.
+2. **Wygładzanie:** mediana z 5 klatek to ~80 ms przy 60 fps, więc odczyt skacze. Rozważ wygładzanie czasowe ~250 ms (EMA albo mediana po czasie) i zamrożenie odczytu przy wybrzmiewaniu.
+3. **Częstotliwość próbkowania:** czy `detectPitch` dostaje rzeczywiste `ctx.sampleRate` (iOS 48 kHz albo 44,1 kHz), a nie stałą.
+4. **Strój odniesienia:** A4 = 440 Hz w obu aplikacjach.
+5. **Wysokie struny i harmoniczne:** błędy oktawy na B i e oraz rozdzielczość bufora na niskim E.
+
+Dowody zbieraj na realistycznych sygnałach testowych: szarpnięcie z opadającą wysokością w ataku, nieharmoniczność, szum. Jeśli ojciec dostarczy nagrania, użyj ich. Na koniec: przyczyna z dowodem, poprawka z testami regresji, zgodność z wartością odniesienia ±2 centy po ustaleniu się dźwięku.
