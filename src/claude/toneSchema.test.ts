@@ -29,6 +29,7 @@ function reply(over: Record<string, unknown> = {}) {
     },
     summary: "Crunch zamiast ciężkiego przesteru.",
     playingTips: ["Kostką blisko mostka."],
+    source: null,
     ...over,
   };
 }
@@ -141,5 +142,37 @@ describe("validateTone", () => {
     const r = validateTone(reply(), rig);
     expect(r.status).toBe("ok");
     expect(chainItem(r, DS2).settings).toEqual({ dist: 4, level: 6 });
+  });
+
+  describe("source (ToneDB)", () => {
+    const URL = "https://tonedb.co/tones/deep-purple/smoke-on-the-water/rhythm-guitar-5065";
+    const src = (url: string, aiGenerated = true) => ({ source: { name: "ToneDB", url, aiGenerated } });
+
+    it("keeps a source only for a page fetched in this request", () => {
+      expect(validateTone(reply(src(URL)), rig, { sources: [URL] }).source).toEqual({ name: "ToneDB", url: URL, aiGenerated: true });
+      expect(validateTone(reply(src(URL, false)), rig, { sources: [URL] }).source?.aiGenerated).toBe(false);
+    });
+
+    it("drops a source the request did not provide", () => {
+      expect(validateTone(reply(src(URL)), rig).source).toBeNull();
+      expect(validateTone(reply(src(URL)), rig, { sources: ["https://tonedb.co/tones/x/y/lead-guitar-0000"] }).source).toBeNull();
+      expect(validateTone(reply(src("https://evil.example/tones/a/b/c")), rig, { sources: ["https://evil.example/tones/a/b/c"] }).source).toBeNull();
+      expect(validateTone(reply({ source: "ToneDB" }), rig, { sources: [URL] }).source).toBeNull();
+      expect(validateTone(reply(), rig, { sources: [URL] }).source).toBeNull();
+    });
+
+    it("treats www and bare tonedb.co as the same page, keeping the given form", () => {
+      const www = URL.replace("https://", "https://www.");
+      expect(validateTone(reply(src(www)), rig, { sources: [URL] }).source?.url).toBe(URL);
+    });
+
+    it("has no source on unknown/ambiguous replies", () => {
+      expect(validateTone({ status: "ambiguous", candidates: [{ song: "Smoke", artist: "X" }], ...src(URL) }, rig, { sources: [URL] }).source).toBeNull();
+    });
+
+    it("is part of the wire schema (nullable)", () => {
+      expect(ToneResponseSchema.safeParse(reply({ source: null })).success).toBe(true);
+      expect(ToneResponseSchema.safeParse(reply(src(URL))).success).toBe(true);
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { findDef, type Control, type DeviceDef } from "../gear/catalog";
 import type { Rig } from "../gear/rig";
+import { isToneDbUrl } from "../tone/tonedb";
 
 /**
  * Wire schema for structured outputs (output_config.format). Structured outputs
@@ -26,9 +27,12 @@ export const ToneResponseSchema = z.object({
   }),
   summary: z.string(),
   playingTips: z.array(z.string()),
+  /** The ToneDB page used for the original gear, or null. */
+  source: z.union([z.object({ name: z.string(), url: z.string(), aiGenerated: z.boolean() }), z.null()]),
 });
 
 export type ToneStatus = "ok" | "unknown" | "ambiguous";
+export type ToneSource = { name: "ToneDB"; url: string; aiGenerated: boolean };
 export type Settings = Record<string, number | string>;
 export type ToneResult = {
   status: ToneStatus;
@@ -46,6 +50,8 @@ export type ToneResult = {
   };
   summary: string;
   playingTips: string[];
+  /** Absent on tones saved before ToneDB (Task 21). */
+  source?: ToneSource | null;
 };
 
 export class ToneValidationError extends Error {
@@ -119,7 +125,17 @@ function guitarOf(raw: unknown, rig: Rig): ToneResult["guitar"] {
  * has, values inside their ranges, whole-percent scores. Throws
  * ToneValidationError when the reply cannot be salvaged.
  */
-export function validateTone(raw: unknown, rig: Rig): ToneResult {
+// Same page with or without "www.".
+const pageKey = (url: string) => url.replace("://www.", "://").replace(/\/+$/, "");
+
+/** A source is kept only for a ToneDB page this request really provided (fetched). */
+function sourceOf(raw: unknown, allowed: string[]): ToneSource | null {
+  if (!isObj(raw) || typeof raw.url !== "string") return null;
+  const match = allowed.find((a) => isToneDbUrl(a) && pageKey(a) === pageKey(raw.url as string));
+  return match ? { name: "ToneDB", url: match, aiGenerated: raw.aiGenerated === true } : null;
+}
+
+export function validateTone(raw: unknown, rig: Rig, opts: { sources?: string[] } = {}): ToneResult {
   if (!isObj(raw)) throw new ToneValidationError("Odpowiedź nie jest obiektem JSON.");
   const status = raw.status as ToneStatus;
   if (status !== "ok" && status !== "unknown" && status !== "ambiguous") {
@@ -152,6 +168,7 @@ export function validateTone(raw: unknown, rig: Rig): ToneResult {
   if (status !== "ok") {
     return {
       ...base,
+      source: null,
       guitar: { pickup: "", volume: 0, tone: 0, note: "" },
       chain: [],
       accuracy: { overall: 0, breakdown: [], upgrades: [] },
@@ -197,7 +214,7 @@ export function validateTone(raw: unknown, rig: Rig): ToneResult {
       .map((u) => ({ gear: str(u.gear), newScore: Math.max(overall, pct(u.newScore)), why: str(u.why) })),
   };
 
-  return { ...base, guitar: guitarOf(raw.guitar, rig), chain, accuracy };
+  return { ...base, guitar: guitarOf(raw.guitar, rig), chain, accuracy, source: sourceOf(raw.source, opts.sources ?? []) };
 }
 
 /** Settings keyed by device id, as SignalChain expects (guitar included). */

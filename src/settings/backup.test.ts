@@ -209,3 +209,21 @@ describe("readBackup", () => {
     expect(listSaved()).toEqual([]);
   });
 });
+
+describe("ToneDB source in backups", () => {
+  beforeEach(() => vi.stubGlobal("localStorage", memoryStorage()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps a tone's ToneDB source through export and import, and old tones without one", () => {
+    const url = "https://tonedb.co/tones/deep-purple/smoke-on-the-water/rhythm-guitar-5065";
+    saveTone({ ...tone("With source"), source: { name: "ToneDB", url, aiGenerated: true } });
+    const { source: _none, ...legacy } = tone("Old, no source"); // saved before Task 21
+    saveTone(legacy);
+    const file = exportBackup();
+    localStorage.clear();
+    expect(importBackup(file)).toEqual({ ok: true });
+    const byName = Object.fromEntries(listSaved().map((s) => [s.result.song, s.result]));
+    expect(byName["With source"].source).toEqual({ name: "ToneDB", url, aiGenerated: true });
+    expect(byName["Old, no source"].source).toBeUndefined();
+  });
+});

@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Weekly rebuild so the ToneDB index (one sitemap request) stays fresh.
+  schedule:
+    - cron: "23 5 * * 1"
 
 permissions:
   contents: read
@@ -26,6 +29,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run check
+      # Refreshes src/tone/tonedb-index.json; keeps the committed snapshot on any error.
+      - run: npm run tonedb:index
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

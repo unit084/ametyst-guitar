@@ -86,4 +86,27 @@ describe("tone session", () => {
     saveRig(addPedal(defaultRig(), "boss-sd-1"));
     expect(isRigChanged()).toBe(true);
   });
+
+  it("offers matching ToneDB pages from the lazy index and says it is checking them", async () => {
+    let seen: { checking: boolean; body: { tools?: unknown[]; messages: { content: string }[] } } | null = null;
+    fetchMock.mockImplementation(async (_u: string, init: RequestInit) => {
+      seen = { checking: toneSession.checkingToneDb, body: JSON.parse(String(init.body)) };
+      return respond();
+    });
+    await ask("Smoke on the Water", "Riff");
+    expect(seen!.checking).toBe(true);
+    expect(seen!.body.tools).toHaveLength(1);
+    expect(seen!.body.messages[0].content).toMatch(/tonedb\.co\/tones\/deep-purple\/smoke-on-the-water\/rhythm-guitar-/);
+    expect(toneSession.checkingToneDb).toBe(false);
+  });
+
+  it("asks without ToneDB when nothing matches", async () => {
+    let tools: unknown;
+    fetchMock.mockImplementation(async (_u: string, init: RequestInit) => {
+      tools = JSON.parse(String(init.body)).tools;
+      return respond();
+    });
+    await ask("Utwór, którego na pewno nie ma w bazie", null);
+    expect(tools).toBeUndefined();
+  });
 });

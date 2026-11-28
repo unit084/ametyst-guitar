@@ -4,6 +4,7 @@ import type { ToneResult } from "../claude/toneSchema";
 import { loadRig } from "../gear/rig";
 import { setLastTone } from "./lastTone";
 import { matchesRig, rigKey, saveTone, type SavedTone } from "./saved";
+import { findToneDb, type ToneDbCandidate, type ToneDbEntry } from "./tonedb";
 
 /**
  * State of the Brzmienie tab, kept outside the component: a request started
@@ -23,7 +24,25 @@ export const toneSession = $state({
   resultRigKey: undefined as string | undefined,
   savedId: null as string | null,
   canRetry: false,
+  /** The request offers ToneDB pages to Claude ("Sprawdzam ToneDB…"). */
+  checkingToneDb: false,
 });
+
+// ~75 kB, so loaded with the first tone request, not at startup.
+let index: Promise<ToneDbEntry[]> | null = null;
+function toneDbIndex(): Promise<ToneDbEntry[]> {
+  index ??= import("./tonedb-index.json")
+    .then((m) => m.default as ToneDbEntry[])
+    .catch(() => {
+      index = null; // try again next time (e.g. offline before the chunk was cached)
+      return [];
+    });
+  return index;
+}
+
+async function toneDbCandidates(query: string, part: string | null): Promise<ToneDbCandidate[]> {
+  return findToneDb(query, part, await toneDbIndex());
+}
 
 let ctrl: AbortController | null = null;
 let retryAction: (() => Promise<void>) | null = null;
@@ -56,7 +75,20 @@ export function ask(query = toneSession.query, part = toneSession.part): Promise
   toneSession.query = text;
   toneSession.part = part;
   const rig = loadRig();
-  const action = () => run((signal) => requestTone({ query: text, part: part ?? undefined }, rig, signal), "loading", rigKey(rig));
+  const action = () =>
+    run(
+      async (signal) => {
+        const tonedb = await toneDbCandidates(text, part);
+        toneSession.checkingToneDb = tonedb.length > 0;
+        try {
+          return await requestTone({ query: text, part: part ?? undefined, tonedb }, rig, signal);
+        } finally {
+          toneSession.checkingToneDb = false;
+        }
+      },
+      "loading",
+      rigKey(rig),
+    );
   retryAction = action;
   toneSession.canRetry = true;
   return action();
@@ -138,5 +170,6 @@ export function resetTone(): void {
     resultRigKey: undefined,
     savedId: null,
     canRetry: false,
+    checkingToneDb: false,
   });
 }

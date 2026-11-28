@@ -10,6 +10,7 @@
   import AccuracyMeter from "./AccuracyMeter.svelte";
   import SavedTones from "./SavedTones.svelte";
   import { deleteSaved, listSaved, type SavedTone } from "./saved";
+  import { isToneDbUrl } from "./tonedb";
   import {
     ask as askTone,
     cancel,
@@ -117,7 +118,7 @@
 
   {#if t.phase === "loading"}
     <section class="loading" aria-live="polite">
-      <p class="dim">Claude dobiera ustawienia do Twojego sprzętu…</p>
+      <p class="dim">{t.checkingToneDb ? "Sprawdzam ToneDB…" : "Claude dobiera ustawienia do Twojego sprzętu…"}</p>
       <div class="skeleton" aria-hidden="true">
         {#each [0, 1, 2, 3] as i (i)}
           <div class="sk-device" style:animation-delay="{i * 0.15}s"><span class="sk-led"></span></div>
@@ -151,6 +152,12 @@
         <AccuracyMeter accuracy={t.result.accuracy} show="ring" />
 
         {#if t.result.summary}<p class="summary">{t.result.summary}</p>{/if}
+        {#if t.result.source && isToneDbUrl(t.result.source.url)}
+          <p class="source">
+            Źródło: <a href={t.result.source.url} target="_blank" rel="noopener noreferrer">ToneDB</a>
+            {#if t.result.source.aiGenerated}<span class="badge">wpis generowany przez AI</span>{/if}
+          </p>
+        {/if}
 
         {#if rigChanged}
           <section class="card stale" role="note">
@@ -450,6 +457,26 @@
     margin: var(--sp-2) 0 0;
     font-size: var(--fs-sm);
     color: var(--c-text-dim);
+  }
+  .source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    margin: calc(-1 * var(--sp-3)) 0 0;
+    font-size: var(--fs-sm);
+    color: var(--c-text-dim);
+  }
+  .source a {
+    color: var(--c-led);
+    text-underline-offset: 3px;
+  }
+  .badge {
+    padding: 2px var(--sp-2);
+    border: 1px solid var(--c-amber);
+    border-radius: 999px;
+    color: var(--c-amber);
+    font-size: var(--fs-xs);
   }
   .summary {
     margin: 0;
