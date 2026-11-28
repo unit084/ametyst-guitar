@@ -2,7 +2,7 @@
 
 Mobilna strona (iPhone, Safari) dla gitarzysty: stroik, dobór brzmienia do własnego sprzętu z pomocą Claude, czat, metronom, akordy i gra „trafiaj nuty”.
 
-Link: https://unit084.github.io/gitara-app/
+Link: https://unit084.github.io/ametyst-guitar/
 
 ## Rozwój
 

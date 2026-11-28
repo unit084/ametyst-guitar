@@ -23,7 +23,7 @@
 - Przy pracy z API Claude załaduj skill `claude-api` i trzymaj się jego dokumentacji TypeScript (nie zgaduj sygnatur SDK). Przy pracy nad wyglądem załaduj skill `frontend-design`.
 - Kierunek wizualny: ciemny „sceniczny” motyw, akcenty jak lampki/diody wzmacniacza, płynne animacje SVG/CSS/Canvas; respektuj `prefers-reduced-motion` (animacje dekoracyjne wyłączone, przejścia skrócone do opacity).
 - Claude nie generuje tabulatur utworów (prompty mają to zabraniać).
-- Repozytorium: `unit084/gitara-app` (publiczne), Pages z GitHub Actions, `base: "/gitara-app/"` w Vite.
+- Repozytorium: `unit084/ametyst-guitar` (publiczne), Pages z GitHub Actions, `base: "/ametyst-guitar/"` w Vite.
 - Komendy: `npm test` (vitest run), `npm run check` (svelte-check), `npm run build`. Każde zadanie kończy się zielonymi trzema komendami.
 
 ## Review Focus
@@ -40,7 +40,7 @@
 
 ```
 index.html                     viewport, theme-color, manifest
-vite.config.ts                 base "/gitara-app/", svelte, vitest
+vite.config.ts                 base "/ametyst-guitar/", svelte, vitest
 .github/workflows/deploy.yml   build + deploy Pages
 public/manifest.webmanifest, public/icons/*      (Task 13)
 src/main.ts, src/App.svelte    nagłówek, dolny pasek zakładek, router zakładek
@@ -90,8 +90,8 @@ Testy obok modułów: `src/**/<nazwa>.test.ts`.
 - [ ] **Step 5: `npm test` → PASS.**
 - [ ] **Step 6: Powłoka UI**: `tokens.css` (zmienne kolorów tła/powierzchni/akcentu „dioda” + tokeny ruchu), dolny pasek z 5 zakładkami z ikonami SVG, safe-area, placeholdery zakładek. Strona startuje, gdy storage rzuca.
 - [ ] **Step 7: Workflow Pages** (`actions/configure-pages`, `upload-pages-artifact` z `dist`, `deploy-pages`; trigger push na `main`).
-- [ ] **Step 8: Repo i wdrożenie**: `gh repo create unit084/gitara-app --public --source . --push`; włącz Pages ze źródłem „GitHub Actions” (`gh api -X POST repos/unit084/gitara-app/pages -f build_type=workflow`).
-- [ ] **Step 9: Weryfikacja**: `npm test && npm run check && npm run build` zielone; workflow zakończony sukcesem; `https://unit084.github.io/gitara-app/` zwraca 200 i pokazuje pasek zakładek (sprawdź w przeglądarce w szerokości 390 px).
+- [ ] **Step 8: Repo i wdrożenie**: `gh repo create unit084/ametyst-guitar --public --source . --push`; włącz Pages ze źródłem „GitHub Actions” (`gh api -X POST repos/unit084/ametyst-guitar/pages -f build_type=workflow`).
+- [ ] **Step 9: Weryfikacja**: `npm test && npm run check && npm run build` zielone; workflow zakończony sukcesem; `https://unit084.github.io/ametyst-guitar/` zwraca 200 i pokazuje pasek zakładek (sprawdź w przeglądarce w szerokości 390 px).
 - [ ] **Step 10: Commit** `feat: app shell, safe storage, Pages deploy`.
 
 ### Task 2: Nuty, strojenia, detekcja wysokości
@@ -346,7 +346,7 @@ Testy obok modułów: `src/**/<nazwa>.test.ts`.
 
 - [ ] **Step 1: Testy backup**: eksport nie zawiera `apiKey`; round-trip eksport → import odtwarza sprzęt i brzmienia; import uszkodzonego JSON / złej wersji → `ok:false`, dane bez zmian.
 - [ ] **Step 2: FAIL → implementacja → PASS.**
-- [ ] **Step 3: PWA**: manifest (`name` „Ametyst Guitar” (`short_name` „Ametyst”), `display: standalone`, ciemne `theme_color`/`background_color`, `start_url` i `scope` = `/gitara-app/`), `apple-touch-icon`, `apple-mobile-web-app-status-bar-style`; service worker cache’ujący zasoby aplikacji (wszystko poza Claude działa offline); Claude offline → `ERROR_COPY.offline`.
+- [ ] **Step 3: PWA**: manifest (`name` „Ametyst Guitar” (`short_name` „Ametyst”), `display: standalone`, ciemne `theme_color`/`background_color`, `start_url` i `scope` = `/ametyst-guitar/`), `apple-touch-icon`, `apple-mobile-web-app-status-bar-style`; service worker cache’ujący zasoby aplikacji (wszystko poza Claude działa offline); Claude offline → `ERROR_COPY.offline`.
 - [ ] **Step 4: Ustawienia**: „Eksportuj kopię” (pobranie pliku `.json` / udostępnienie przez Web Share) i „Importuj kopię”.
 - [ ] **Step 5: Przegląd wizualny** (skill `frontend-design`): spójność tokenów, typografia, płynność 60 fps przy włączonym stroiku, `prefers-reduced-motion`, safe-area w trybie standalone, docelowe 44 px dla elementów dotykowych.
 - [ ] **Step 6: Weryfikacja + Commit** `feat: PWA, offline, backup, motion polish`.
