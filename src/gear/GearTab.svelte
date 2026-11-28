@@ -1,5 +1,6 @@
 <script lang="ts">
   import { flip } from "svelte/animate";
+  import SignalChain from "../devices/SignalChain.svelte";
   import { findDef, searchDefs, type DeviceDef, type DeviceKind } from "./catalog";
   import { addPedal, loadRig, movePedal, removePedal, saveRig, togglePedal, type Rig } from "./rig";
 
@@ -129,6 +130,12 @@
   </section>
 
   {@render single("Wzmacniacz", "amp", amp)}
+
+  <section aria-label="Podgląd łańcucha">
+    <h2>Podgląd łańcucha</h2>
+    <p class="hint">Gałki stoją na godzinie 12. Ustawienia pod konkretny utwór dobierzesz w zakładce Brzmienie.</p>
+    <SignalChain {rig} settings={new Map()} />
+  </section>
 </div>
 
 {#if picking}
