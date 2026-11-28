@@ -101,6 +101,42 @@ describe("importBackup", () => {
     expect(snapshot()).toBe(before);
   });
 
+  const custom = (controls: object[]) => ({
+    id: "custom-a-1111",
+    kind: "pedal",
+    brand: "A",
+    model: "B",
+    controls,
+    verified: false,
+    look: { color: "#444444", style: "compact-pedal" },
+  });
+  const level = { id: "level", label: "Level", kind: "knob", min: 0, max: 10, step: 0.5 };
+  const withCustom = (devices: object[]) => {
+    const data = good();
+    data.rig.custom = devices;
+    return JSON.stringify(data);
+  };
+
+  it("accepts a well-formed custom device", () => {
+    expect(importBackup(withCustom([custom([level])]))).toEqual({ ok: true });
+  });
+
+  it.each([
+    ["two tones with one id", () => { const d = good(); d.tones[1].id = d.tones[0].id; return JSON.stringify(d); }],
+    ["two custom devices with one id", () => withCustom([custom([level]), custom([level])])],
+    ["two controls with one id", () => withCustom([custom([level, level])])],
+    ["a zero step", () => withCustom([custom([{ ...level, step: 0 }])])],
+    ["a negative step", () => withCustom([custom([{ ...level, step: -1 }])])],
+    ["an empty knob range", () => withCustom([custom([{ ...level, max: 0 }])])],
+  ])("rejects %s and leaves the data alone", (_name, make) => {
+    seed();
+    const text = make();
+    const before = snapshot();
+    const result = importBackup(text);
+    expect(result.ok === false && result.reason).toMatch(/uszkodzony/);
+    expect(snapshot()).toBe(before);
+  });
+
   it("puts the old data back when the phone refuses a write", () => {
     seed();
     const text = exportBackup();

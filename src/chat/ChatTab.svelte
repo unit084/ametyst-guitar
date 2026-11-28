@@ -1,13 +1,9 @@
 <script lang="ts">
-  import { onDestroy, tick } from "svelte";
-  import { sendChat, type ChatMsg } from "../claude/chat";
-  import { ERROR_COPY, classifyError, type ErrorKind } from "../claude/errors";
-  import { loadRig } from "../gear/rig";
+  import { onDestroy, onMount, tick } from "svelte";
+  import { ERROR_COPY } from "../claude/errorCopy";
   import NoKeyCard from "../settings/NoKeyCard.svelte";
   import { loadSettings, onSettingsChange } from "../settings/settings";
-  import { getLastTone } from "../tone/lastTone";
-  import { listSaved } from "../tone/saved";
-  import { chatSession, clearChat } from "./session.svelte";
+  import { chatSession, clearChat, retry, send, stop } from "./session.svelte";
 
   let { onopensettings }: { onopensettings: () => void } = $props();
 
@@ -21,95 +17,43 @@
   const offSettings = onSettingsChange((s) => (hasKey = s.apiKey != null));
 
   let draft = $state("");
-  let streaming = $state(false);
-  let errorKind = $state<ErrorKind | null>(null);
-  let ctrl: AbortController | null = null;
   let input: HTMLTextAreaElement | undefined = $state();
 
-  onDestroy(() => {
-    offSettings();
-    ctrl?.abort();
-  });
+  // The stream lives in the session: leaving the tab does not stop it.
+  onDestroy(offSettings);
 
   const messages = $derived(chatSession.messages);
+  const streaming = $derived(chatSession.streaming);
+  const errorKind = $derived(chatSession.errorKind);
 
   function nearBottom() {
     const el = document.scrollingElement ?? document.documentElement;
     return el.scrollHeight - (el.scrollTop + el.clientHeight) < 160;
   }
-  async function toBottom(force = false) {
-    if (!force && !nearBottom()) return;
+  async function toBottom() {
     await tick();
     window.scrollTo({ top: document.documentElement.scrollHeight });
   }
 
-  async function run() {
-    errorKind = null;
-    ctrl?.abort();
-    const mine = new AbortController();
-    ctrl = mine;
-    streaming = true;
+  // Follow the answer only if the reader is already at the end (measured before
+  // the new text is drawn).
+  $effect.pre(() => {
+    void messages.at(-1)?.text;
+    if (messages.length && nearBottom()) void toBottom();
+  });
+  $effect(() => {
+    if (errorKind) void toBottom();
+  });
+  onMount(() => {
+    if (messages.length) void toBottom();
+  });
 
-    // Context: this rig and the last tone (this session, else the newest saved one).
-    const ctx = { rig: loadRig(), lastTone: getLastTone() ?? listSaved()[0]?.result ?? null };
-    const history = chatSession.messages.slice();
-    const reply: ChatMsg = { role: "assistant", text: "" };
-    let added = false;
-
-    try {
-      await sendChat(
-        history,
-        ctx,
-        (full) => {
-          if (!added) {
-            chatSession.messages.push(reply);
-            added = true;
-          }
-          chatSession.messages[chatSession.messages.length - 1].text = full;
-          void toBottom();
-        },
-        mine.signal,
-      );
-    } catch (e) {
-      if (mine.signal.aborted) {
-        // Stop: keep whatever arrived.
-      } else {
-        if (added) chatSession.messages.pop();
-        errorKind = classifyError(e);
-        void toBottom(true);
-      }
-    } finally {
-      if (ctrl === mine) {
-        ctrl = null;
-        streaming = false;
-      }
-    }
-  }
-
-  function send(text = draft) {
-    const t = text.trim();
-    if (!t || streaming) return;
-    chatSession.messages.push({ role: "user", text: t });
+  function ask(text = draft) {
+    if (!text.trim() || streaming) return;
     draft = "";
     if (input) input.style.height = "";
-    void toBottom(true);
-    void run();
-  }
-
-  function stop() {
-    ctrl?.abort();
-    ctrl = null;
-    streaming = false;
-  }
-
-  function retry() {
-    if (chatSession.messages.at(-1)?.role === "user") void run();
-  }
-
-  function restart() {
-    stop();
-    clearChat();
-    errorKind = null;
+    void send(text);
+    void toBottom();
   }
 
   function grow(e: Event) {
@@ -122,7 +66,7 @@
     // Enter sends on hardware keyboards; Shift+Enter adds a line. iOS soft keyboard uses the button.
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      send();
+      ask();
     }
   }
 
@@ -152,13 +96,13 @@
         <p class="dim">Claude zna Twój sprzęt z zakładki Sprzęt i ostatnio dobrane brzmienie. Rozmowa nie jest zapisywana.</p>
         <div class="starters">
           {#each STARTERS as s (s)}
-            <button class="starter" onclick={() => send(s)}>{s}</button>
+            <button class="starter" onclick={() => ask(s)}>{s}</button>
           {/each}
         </div>
       </section>
     {:else}
       <div class="bar">
-        <button class="text-btn" onclick={restart}>Nowa rozmowa</button>
+        <button class="text-btn" onclick={clearChat}>Nowa rozmowa</button>
       </div>
       <ol class="log" aria-live="polite" aria-busy={streaming}>
         {#each messages as m, i (i)}
@@ -199,13 +143,14 @@
       class="composer"
       onsubmit={(e) => {
         e.preventDefault();
-        send();
+        ask();
       }}
     >
       <label class="visually-hidden" for="chat-input">Wiadomość do Claude</label>
       <textarea
         id="chat-input"
         rows="1"
+        maxlength="1500"
         placeholder="Napisz pytanie…"
         enterkeyhint="send"
         bind:this={input}

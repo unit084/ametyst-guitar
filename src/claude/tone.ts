@@ -5,7 +5,7 @@ import { FALLBACK, MODEL, requireClient } from "./client";
 import { AppError } from "./errors";
 import { REFINE_INSTRUCTION, SYSTEM_TONE } from "./prompts";
 import { ToneResponseSchema, ToneValidationError, validateTone, type ToneResult } from "./toneSchema";
-import { recordUsage } from "./usage";
+import { recordAbortedRequest, recordUsage } from "./usage";
 
 type BetaMessageParam = Anthropic.Beta.Messages.BetaMessageParam;
 type BetaTextBlockParam = Anthropic.Beta.Messages.BetaTextBlockParam;
@@ -29,18 +29,26 @@ async function call(messages: BetaMessageParam[], rig: Rig, signal?: AbortSignal
   const client = requireClient();
   // create(), not parse(): parse() throws on an unparseable body before we can
   // read stop_reason (e.g. an empty refusal). validateTone does the checking.
-  const response = await client.beta.messages.create(
-    {
-      model: MODEL,
-      max_tokens: MAX_TOKENS,
-      betas: [...FALLBACK.betas],
-      fallbacks: FALLBACK.fallbacks,
-      system: system(rig),
-      messages,
-      output_config: { format: betaZodOutputFormat(ToneResponseSchema), effort: "medium" },
-    },
-    { signal },
-  );
+  const blocks = system(rig);
+  signal?.throwIfAborted(); // nothing sent, nothing to count
+  const response = await client.beta.messages
+    .create(
+      {
+        model: MODEL,
+        max_tokens: MAX_TOKENS,
+        betas: [...FALLBACK.betas],
+        fallbacks: FALLBACK.fallbacks,
+        system: blocks,
+        messages,
+        output_config: { format: betaZodOutputFormat(ToneResponseSchema), effort: "medium" },
+      },
+      // Every retry is billed: the user decides whether to try again.
+      { signal, maxRetries: 0 },
+    )
+    .catch((e: unknown) => {
+      if (signal?.aborted) recordAbortedRequest([...blocks.map((b) => b.text), ...messages.map((m) => String(m.content))]);
+      throw e;
+    });
   recordUsage(response.usage);
 
   if (response.stop_reason === "refusal") throw new AppError("refusal");

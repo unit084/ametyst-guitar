@@ -52,7 +52,7 @@
   <form onsubmit={check}>
     <label>
       Marka i model
-      <input type="text" bind:value={name} placeholder="np. Joyo Vintage Overdrive" maxlength="80" autocomplete="off" autocorrect="off" />
+      <input type="text" bind:value={name} placeholder="np. Joyo Vintage Overdrive" maxlength="100" autocomplete="off" autocorrect="off" />
     </label>
     <div class="kinds" role="group" aria-label="Typ sprzętu">
       {#each KINDS as k (k.id)}

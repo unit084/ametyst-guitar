@@ -52,7 +52,7 @@ export function readBackup(json: string): { ok: true; data: Backup } | Failure {
   if (!isObj(raw)) return fail("To nie jest plik kopii z Ametyst.");
   if (raw.version !== 1) return fail("Ta kopia pochodzi z innej wersji aplikacji.");
   const { rig, tones } = raw;
-  if (!isRig(rig) || !Array.isArray(tones) || !tones.every(isTone)) {
+  if (!isRig(rig) || !Array.isArray(tones) || !tones.every(isTone) || new Set(tones.map((t) => t.id)).size !== tones.length) {
     return fail("Plik kopii jest uszkodzony. Nic nie zostało zmienione.");
   }
   return { ok: true, data: { version: 1, rig, tones: tones.slice(0, 100) } };

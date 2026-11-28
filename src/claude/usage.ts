@@ -42,6 +42,15 @@ export function recordUsage(u: UsageLike, now = new Date()): void {
   listeners.forEach((fn) => fn());
 }
 
+/**
+ * A cancelled request was still read (and billed) by the server, but no usage
+ * comes back: count its input, estimated from the text that was sent.
+ */
+export function recordAbortedRequest(texts: string[], now = new Date()): void {
+  const chars = texts.reduce((sum, t) => sum + t.length, 0);
+  recordUsage({ input_tokens: Math.ceil(chars / 3.5), output_tokens: 0 }, now);
+}
+
 export function monthSpendUsd(now = new Date()): number {
   return load<MonthTotals>(monthKey(now), { usd: 0, requests: 0 }, isTotals).usd;
 }

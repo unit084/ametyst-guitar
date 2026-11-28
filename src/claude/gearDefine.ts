@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Control, DeviceDef, DeviceKind } from "../gear/catalog";
 import { FALLBACK, MODEL, requireClient } from "./client";
 import { AppError } from "./errors";
-import { recordUsage } from "./usage";
+import { recordAbortedRequest, recordUsage } from "./usage";
 
 export class UnknownDeviceError extends Error {
   readonly kind = "unknown_device";
@@ -118,19 +118,27 @@ const KIND_NAME: Record<DeviceKind, string> = { guitar: "gitara", pedal: "pedał
 
 export async function defineDevice(name: string, kind: DeviceKind, signal?: AbortSignal): Promise<DeviceDef> {
   const client = requireClient();
+  const question = `Typ: ${KIND_NAME[kind]}\nNazwa: ${name.trim().slice(0, 100)}`;
+  signal?.throwIfAborted(); // nothing sent, nothing to count
   // create, not parse: usage and refusals must be handled before reading JSON.
-  const response = await client.beta.messages.create(
-    {
-      ...FALLBACK,
-      betas: [...FALLBACK.betas],
-      model: MODEL,
-      max_tokens: 8000,
-      system: SYSTEM,
-      messages: [{ role: "user", content: `Typ: ${KIND_NAME[kind]}\nNazwa: ${name.trim().slice(0, 80)}` }],
-      output_config: { effort: "medium", format: betaZodOutputFormat(Schema) },
-    },
-    { signal },
-  );
+  const response = await client.beta.messages
+    .create(
+      {
+        ...FALLBACK,
+        betas: [...FALLBACK.betas],
+        model: MODEL,
+        max_tokens: 8000,
+        system: SYSTEM,
+        messages: [{ role: "user", content: question }],
+        output_config: { effort: "medium", format: betaZodOutputFormat(Schema) },
+      },
+      // Every retry is billed: the user decides whether to try again.
+      { signal, maxRetries: 0 },
+    )
+    .catch((e: unknown) => {
+      if (signal?.aborted) recordAbortedRequest([SYSTEM, question]);
+      throw e;
+    });
   recordUsage(response.usage);
   if (response.stop_reason === "refusal") throw new AppError("refusal");
 

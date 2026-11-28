@@ -5,7 +5,7 @@ import { FALLBACK, MODEL, requireClient } from "./client";
 import { AppError } from "./errors";
 import { SYSTEM_CHAT } from "./prompts";
 import type { ToneResult } from "./toneSchema";
-import { recordUsage } from "./usage";
+import { recordAbortedRequest, recordUsage } from "./usage";
 
 export type ChatMsg = { role: "user" | "assistant"; text: string };
 
@@ -98,6 +98,7 @@ export async function sendChat(
     { type: "text", text: chatContext(ctx.rig, ctx.lastTone), cache_control: { type: "ephemeral" } },
   ];
 
+  signal?.throwIfAborted(); // nothing sent, nothing to count
   const stream = client.beta.messages.stream(
     {
       model: MODEL,
@@ -108,7 +109,8 @@ export async function sendChat(
       messages: messages.map((m) => ({ role: m.role, content: m.text })),
       output_config: { effort: "low" },
     },
-    { signal },
+    // Every retry is billed: the user decides whether to try again.
+    { signal, maxRetries: 0 },
   );
 
   let shown = "";
@@ -126,6 +128,7 @@ export async function sendChat(
   } finally {
     const usage = (final ?? stream.currentMessage)?.usage;
     if (usage) recordUsage(usage);
+    else if (signal?.aborted) recordAbortedRequest([...system.map((b) => b.text), ...messages.map((m) => m.text)]);
   }
 
   if (final.stop_reason === "refusal") throw new AppError("refusal");

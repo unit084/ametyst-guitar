@@ -122,6 +122,13 @@ describe("defineDevice", () => {
     expect(monthSpendUsd()).toBeGreaterThan(0);
   });
 
+  it("sends names up to 100 characters, the field's limit", async () => {
+    reply(JSON.stringify({ known: true, ...raw([knob("gain")]) }));
+    await defineDevice("x".repeat(120), "pedal");
+    expect(sent[0].messages[0].content).toContain(`Nazwa: ${"x".repeat(100)}`);
+    expect(sent[0].messages[0].content).not.toContain("x".repeat(101));
+  });
+
   it("reports an unknown model", async () => {
     reply(JSON.stringify({ known: false, ...raw([]) }));
     await expect(defineDevice("asdfgh", "pedal")).rejects.toThrow(UnknownDeviceError);

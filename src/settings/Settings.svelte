@@ -168,14 +168,20 @@
 
 <section class="block" aria-labelledby="parent-h">
   <h3 id="parent-h">Instrukcja dla rodzica</h3>
-  <p class="dim small">Jednorazowo, ok. 5 minut, w przeglądarce na komputerze.</p>
+  <p class="dim small">Jednorazowo, ok. 5 minut. Kolejność ma znaczenie.</p>
   <ol class="steps">
-    <li>Zaloguj się do konsoli Anthropic: <span class="mono-ish">platform.claude.com</span>. Jeśli organizacja nie ma jeszcze środków, dodaj kredyty w Billing.</li>
+    <li>
+      Na telefonie dziecka otwórz stronę w Safari, naciśnij Udostępnij i wybierz „Dodaj do ekranu głównego” (iOS może to nazywać „Do ekranu początkowego”). Dalej używaj aplikacji z tej ikony.
+    </li>
+    <li>Na komputerze zaloguj się do konsoli Anthropic: <span class="mono-ish">platform.claude.com</span>. Jeśli organizacja nie ma jeszcze środków, dodaj kredyty w Billing.</li>
     <li>W Settings › Workspaces utwórz nowy workspace „gitara”.</li>
     <li>W tym workspace ustaw limit wydatków (Limits › Spend limit) na 5 USD miesięcznie.</li>
     <li>W API keys utwórz klucz przypisany do workspace „gitara” i skopiuj go.</li>
-    <li>Wklej klucz powyżej i naciśnij „Sprawdź i zapisz”.</li>
+    <li>Otwórz aplikację z ikony, wejdź w Ustawienia, wklej klucz i naciśnij „Sprawdź i zapisz”.</li>
   </ol>
+  <p class="dim small">
+    iOS trzyma osobne dane dla Safari i dla aplikacji z ekranu głównego: klucz wpisany w Safari nie pojawi się pod ikoną. Sprzęt i zapisane brzmienia przeniesiesz kopią zapasową (wyżej).
+  </p>
   <p class="dim small">
     Klucz zostaje tylko w tym telefonie. Po zgubieniu telefonu unieważnij klucz w konsoli (API keys). Po przekroczeniu limitu Claude przestaje odpowiadać do 1-go dnia miesiąca, reszta aplikacji działa normalnie.
   </p>

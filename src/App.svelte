@@ -102,6 +102,9 @@
   {/if}
 
   <main class="content">
+    {#key tab}
+      <!-- A broken tab must not freeze the rest of the app. -->
+      <svelte:boundary onerror={(e) => console.error(e)}>
     {#if tab === "tuner"}
       <TunerTab />
     {:else if tab === "tone"}
@@ -125,6 +128,14 @@
         <p class="dim">Nie udało się wczytać tej zakładki. Sprawdź połączenie i otwórz ją ponownie.</p>
       {/await}
     {/if}
+        {#snippet failed(_error, reset)}
+          <div class="crashed" role="alert">
+            <p>Ta zakładka przestała działać. Pozostałe działają normalnie.</p>
+            <button class="text-btn" onclick={reset}>Spróbuj ponownie</button>
+          </div>
+        {/snippet}
+      </svelte:boundary>
+    {/key}
   </main>
 
   <nav class="tabbar" aria-label="Zakładki">
@@ -321,6 +332,12 @@
 
   .dim {
     color: var(--c-text-dim);
+  }
+  .crashed {
+    padding: var(--sp-5) var(--sp-4);
+    border: 1px solid var(--c-warn);
+    border-radius: var(--r-md);
+    text-align: center;
   }
   .text-btn {
     min-height: var(--tap);

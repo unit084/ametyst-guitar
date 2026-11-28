@@ -54,10 +54,15 @@ export function removeCustom(r: Rig, id: string): Rig {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const isStr = (v: unknown): v is string => typeof v === "string";
+/** Ids key the drawn lists and the stored settings: a duplicate breaks both. */
+const uniqueIds = (list: { id: string }[]) => new Set(list.map((x) => x.id)).size === list.length;
 
 function isControl(v: unknown): v is Control {
   if (!isObj(v) || !isStr(v.id) || !isStr(v.label)) return false;
-  if (v.kind === "knob") return [v.min, v.max, v.step].every((n) => typeof n === "number");
+  if (v.kind === "knob") {
+    const { min, max, step } = v;
+    return typeof min === "number" && typeof max === "number" && typeof step === "number" && min < max && step > 0;
+  }
   return v.kind === "switch" && Array.isArray(v.options) && v.options.every(isStr);
 }
 
@@ -73,7 +78,8 @@ function isDef(v: unknown): v is DeviceDef {
     isStr(v.look.color) &&
     isStr(v.look.style) &&
     Array.isArray(v.controls) &&
-    v.controls.every(isControl)
+    v.controls.every(isControl) &&
+    uniqueIds(v.controls as Control[])
   );
 }
 
@@ -86,7 +92,8 @@ export function isRig(v: unknown): v is Rig {
     v.pedals.every((p) => isObj(p) && isStr(p.deviceId) && typeof p.enabled === "boolean") &&
     new Set(v.pedals.map((p) => p.deviceId)).size === v.pedals.length &&
     Array.isArray(v.custom) &&
-    v.custom.every(isDef)
+    v.custom.every(isDef) &&
+    uniqueIds(v.custom as DeviceDef[])
   );
 }
 

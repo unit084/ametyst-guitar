@@ -96,7 +96,7 @@
     >
       <label class="field">
         <span class="label">Utwór lub artysta</span>
-        <input type="text" enterkeyhint="search" autocomplete="off" placeholder="np. Smoke on the Water" bind:value={t.query} disabled={busy} />
+        <input type="text" enterkeyhint="search" autocomplete="off" maxlength="200" placeholder="np. Smoke on the Water" bind:value={t.query} disabled={busy} />
       </label>
       <div class="parts" role="radiogroup" aria-label="Część utworu (opcjonalnie)">
         {#each PARTS as p (p)}
@@ -199,7 +199,7 @@
         >
           <label class="field">
             <span class="label">Popraw brzmienie</span>
-            <input type="text" autocomplete="off" placeholder="np. więcej przesteru, mniej basu" bind:value={t.refineText} disabled={busy} />
+            <input type="text" autocomplete="off" maxlength="200" placeholder="np. więcej przesteru, mniej basu" bind:value={t.refineText} disabled={busy} />
           </label>
           <button class="secondary" type="submit" disabled={busy || !t.refineText.trim()}>
             {t.phase === "refining" ? "Poprawiam…" : "Popraw"}
