@@ -3,6 +3,11 @@
   import SignalChain from "../devices/SignalChain.svelte";
   import { findDef, searchDefs, type DeviceDef, type DeviceKind } from "./catalog";
   import { addPedal, loadRig, movePedal, removeCustom, removePedal, saveRig, togglePedal, type Rig } from "./rig";
+  import PedalOrder from "./PedalOrder.svelte";
+  import { applyOrder, nextGearQuestion } from "./pedalOrder";
+
+  /** Opens the Claude tab with a question (only when the chat is on). */
+  let { onaskclaude }: { onaskclaude?: (question: string) => void } = $props();
 
   let rig = $state.raw(loadRig());
   let picking = $state<DeviceKind | null>(null);
@@ -151,6 +156,16 @@
     {/if}
     <button class="btn add" onclick={() => open("pedal")}>Dodaj pedał</button>
   </section>
+
+  {#if rig.pedals.length >= 2}
+    {#key rig.pedals.map((p) => p.deviceId).join(">")}
+      <PedalOrder {rig} onapply={(ids) => update(applyOrder(rig, ids))} onask={onaskclaude} />
+    {/key}
+  {:else if onaskclaude}
+    <section aria-label="Co dokupić dalej">
+      <button class="btn" onclick={() => onaskclaude(nextGearQuestion(rig))}>Co dokupić dalej?</button>
+    </section>
+  {/if}
 
   {@render single("Wzmacniacz", "amp", amp)}
 

@@ -11,6 +11,7 @@
   import SavedTones from "./SavedTones.svelte";
   import { deleteSaved, listSaved, type SavedTone } from "./saved";
   import { isToneDbUrl } from "./tonedb";
+  import { songsterrSearchUrl, ultimateGuitarSearchUrl } from "./tabLinks";
   import {
     ask as askTone,
     cancel,
@@ -188,6 +189,15 @@
           </section>
         {/if}
 
+        <section class="block tabs" aria-label="Taby">
+          <h3>Taby</h3>
+          <p class="dim">Otwierają się w nowej karcie. Taby wrzucają użytkownicy — wybieraj wersje z wysoką oceną i sprawdzaj ze słuchu.</p>
+          <div class="row">
+            <a class="secondary link" href={ultimateGuitarSearchUrl(t.result.song, t.result.artist)} target="_blank" rel="noopener noreferrer">Szukaj tabów w Ultimate Guitar</a>
+            <a class="secondary link" href={songsterrSearchUrl(t.result.song, t.result.artist)} target="_blank" rel="noopener noreferrer">Songsterr</a>
+          </div>
+        </section>
+
         {#if t.result.playingTips.length}
           <section class="block">
             <h3>Jak grać</h3>
@@ -281,6 +291,14 @@
     border: 1px solid var(--c-line);
     border-radius: var(--r-lg);
     background: var(--c-surface);
+  }
+  .secondary.link {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+  }
+  .tabs .dim {
+    margin-bottom: var(--sp-2);
   }
   .card.stale {
     border-color: var(--c-amber);

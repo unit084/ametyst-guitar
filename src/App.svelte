@@ -2,6 +2,7 @@
   import { load, save } from "./lib/storage";
   import TunerTab from "./tuner/TunerTab.svelte";
   import GearTab from "./gear/GearTab.svelte";
+  import { prefillChat } from "./chat/prefill";
   import PracticeTab from "./practice/PracticeTab.svelte";
   import { onDestroy } from "svelte";
   import { ERROR_COPY } from "./claude/errorCopy";
@@ -118,7 +119,14 @@
     {:else if tab === "practice"}
       <PracticeTab />
     {:else if tab === "gear"}
-      <GearTab />
+      <GearTab
+        onaskclaude={chatEnabled
+          ? (q) => {
+              prefillChat(q);
+              select("chat");
+            }
+          : undefined}
+      />
     {:else if tab === "chat"}
       {#await import("./chat/ChatTab.svelte")}
         <p class="dim">Wczytuję…</p>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
+  import { takePrefill } from "./prefill";
   import { chatErrorCopy } from "../claude/errorCopy";
   import NoKeyCard from "../settings/NoKeyCard.svelte";
   import { loadSettings, onSettingsChange } from "../settings/settings";
@@ -46,6 +47,16 @@
   });
   onMount(() => {
     if (messages.length) void toBottom();
+    // A question prepared in another tab: into the field, not sent.
+    const ready = hasKey ? takePrefill() : null; // without a key there is no field: it waits
+    if (ready) {
+      draft = ready;
+      void tick().then(() => {
+        if (!input) return;
+        grow({ currentTarget: input } as unknown as Event);
+        input.focus();
+      });
+    }
   });
 
   function ask(text = draft) {
