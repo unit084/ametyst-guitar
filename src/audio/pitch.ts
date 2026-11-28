@@ -150,6 +150,12 @@ const ATTACK_MIN_MS = 150;
 const ATTACK_MAX_MS = 400;
 const STEADY_SPAN_MS = 80;
 const STEADY_CENTS = 1;
+// Palm mute (Task 17): the newest samples fall far below the recent level
+// faster than any natural decay (≈ −10 dB within the envelope's release).
+// Windows that straddle the cut give skewed pitches, and PitchSmoother would
+// hold its median for another 300 ms, so the readout goes idle at once and
+// stays idle until the next pluck.
+const OFFSET_DROP = 0.3;
 
 function freshLevel(buf: Float32Array): number {
   const from = Math.max(0, buf.length - FRESH);
@@ -168,6 +174,7 @@ export class PitchTracker {
   private lastT: number | null = null;
   private attackSince: number | null = null;
   private history: { t: number; f: number }[] = [];
+  private muted = false;
 
   update(
     buf: Float32Array,
@@ -179,8 +186,19 @@ export class PitchTracker {
     const level = freshLevel(buf);
     const dt = this.lastT == null ? 0 : Math.max(0, tMs - this.lastT);
     this.lastT = tMs;
+    const before = this.env * Math.exp(-dt / ENV_RELEASE_MS); // where a natural fade would be now
     const onset = level >= MIN_RMS && level > ONSET_RISE * this.env;
-    this.env = level > this.env ? level : this.env * Math.exp(-dt / ENV_RELEASE_MS);
+    const offset = !onset && this.env >= MIN_RMS && level < OFFSET_DROP * before;
+    this.env = level > this.env ? level : before;
+
+    if (offset) {
+      this.muted = true;
+      this.smoother.reset();
+      this.attackSince = null;
+      this.history = [];
+    }
+    if (onset) this.muted = false;
+    if (this.muted) return { phase: "idle", freq: null, raw: null };
 
     const r = detectPitch(buf, sampleRate);
     const smoothed = this.smoother.push(r?.freq ?? null, tMs);
@@ -218,5 +236,6 @@ export class PitchTracker {
     this.lastT = null;
     this.attackSince = null;
     this.history = [];
+    this.muted = false;
   }
 }

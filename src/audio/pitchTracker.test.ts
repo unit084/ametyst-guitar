@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { afterSilence, analyserWindow, overlay, pluck } from "../test/pluck";
-import { PitchTracker, type PitchPhase } from "./pitch";
+import { afterSilence, analyserWindow, muteAt, overlay, pluck } from "../test/pluck";
+import { PitchTracker, detectPitch, type PitchPhase } from "./pitch";
 
 const SR = 48000;
 const STRINGS = [82.41, 110, 146.83, 196, 246.94, 329.63];
@@ -82,5 +82,56 @@ describe("PitchTracker: attack of a plucked string", () => {
     padded.set(sig);
     const frames = run(padded, 60);
     expect(frames.at(-1)!.phase).toBe("idle");
+  });
+});
+
+describe("PitchTracker: end of a note", () => {
+  for (const fps of [60, 120]) {
+    for (const f0 of [82.41, 110, 196, 329.63]) {
+      it(`drops to idle right after a palm mute, without a distorted last reading (${f0} Hz, ${fps} fps)`, () => {
+        const muteS = LEAD + 1.0;
+        const sig = muteAt(afterSilence(pluck({ f0, seconds: 2.5, decayS: 2, noise: 0.003, seed: 6 }), SR, LEAD), SR, muteS);
+        const frames = run(sig, fps);
+        const mute = muteS * 1000;
+        expect(frames.some((f) => f.t < mute && f.phase === "stable")).toBe(true);
+        // Before the old 300 ms hold would even begin, the readout is gone…
+        for (const f of frames.filter((f) => f.t >= mute + 60)) expect(f.phase).toBe("idle");
+        // …and nothing distorted by the cut is shown on the way.
+        for (const f of frames.filter((f) => f.t >= mute && f.phase === "stable")) {
+          expect(Math.abs(cents(f.freq!, f0))).toBeLessThanOrEqual(1);
+        }
+      });
+    }
+  }
+
+  it("does not go idle during a natural decay while the pitch can still be measured", () => {
+    for (const f0 of [82.41, 196, 329.63]) {
+      for (const decayS of [0.3, 0.8]) {
+        const sig = afterSilence(pluck({ f0, seconds: 3, decayS, noise: 0.003, seed: 12 }), SR, LEAD);
+        const tracker = new PitchTracker();
+        let measuring = true;
+        for (let k = 1; k / 60 < sig.length / SR; k++) {
+          const t = k / 60;
+          const w = analyserWindow(sig, SR, t);
+          if (!w) continue;
+          const u = tracker.update(w, SR, t * 1000);
+          if (t < LEAD + 0.5) continue; // past the attack
+          if (!detectPitch(w, SR)) measuring = false; // the detector has lost it
+          if (measuring) expect(u.phase, `${f0} Hz, decay ${decayS}s at ${Math.round(t * 1000)} ms`).toBe("stable");
+        }
+      }
+    }
+  });
+
+  it("reads the next pluck normally after a mute", () => {
+    const first = muteAt(pluck({ f0: 110, seconds: 2.6, decayS: 2, seed: 1 }), SR, 0.8); // long enough to carry the second pluck
+    const second = pluck({ f0: 146.83, glideCents: 12, glideTauS: 0.06, seconds: 1.2, seed: 2 });
+    const sig = afterSilence(overlay(first, second, SR, 1.1), SR, LEAD);
+    const frames = run(sig, 60);
+    const next = (LEAD + 1.1) * 1000;
+    expect(frames.some((f) => f.t >= next && f.t < next + 100 && f.phase === "attack")).toBe(true);
+    const stable = frames.filter((f) => f.t >= next && f.phase === "stable");
+    expect(stable.length).toBeGreaterThan(10);
+    for (const f of stable) expect(Math.abs(cents(f.freq!, 146.83))).toBeLessThanOrEqual(3);
   });
 });

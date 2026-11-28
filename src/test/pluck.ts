@@ -83,3 +83,15 @@ export function overlay(a: Float32Array, b: Float32Array, sampleRate: number, at
   for (let i = 0; i < b.length && start + i < out.length; i++) out[start + i] += b[i];
   return out;
 }
+
+/** Palm mute at `atS`: the level falls to `residual` within `rampS` (the string stops). */
+export function muteAt(signal: Float32Array, sampleRate: number, atS: number, rampS = 0.015, residual = 0.02): Float32Array {
+  const out = signal.slice();
+  const a = Math.round(atS * sampleRate);
+  const r = Math.max(1, Math.round(rampS * sampleRate));
+  for (let i = a; i < out.length; i++) {
+    const k = Math.min(1, (i - a) / r);
+    out[i] *= 1 - k * (1 - residual);
+  }
+  return out;
+}
