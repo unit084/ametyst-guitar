@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
-    "@fontsource/barlow-condensed": "^5.3.0"
+    "@fontsource/barlow-condensed": "^5.3.0",
+    "zod": "^4.6.7"
   }
 }

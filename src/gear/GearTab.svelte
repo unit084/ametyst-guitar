@@ -2,11 +2,13 @@
   import { flip } from "svelte/animate";
   import SignalChain from "../devices/SignalChain.svelte";
   import { findDef, searchDefs, type DeviceDef, type DeviceKind } from "./catalog";
+  import CustomGear from "./CustomGear.svelte";
   import { addPedal, loadRig, movePedal, removePedal, saveRig, togglePedal, type Rig } from "./rig";
 
   let rig = $state.raw(loadRig());
   let picking = $state<DeviceKind | null>(null);
   let query = $state("");
+  let adding = $state(false);
   let dragging = $state<string | null>(null);
   let list = $state<HTMLOListElement>();
 
@@ -30,13 +32,22 @@
 
   function open(kind: DeviceKind) {
     query = "";
+    adding = false;
     picking = kind;
   }
 
+  function use(r: Rig, def: DeviceDef): Rig {
+    if (def.kind === "pedal") return addPedal(r, def.id);
+    return def.kind === "amp" ? { ...r, ampId: def.id } : { ...r, guitarId: def.id };
+  }
+
   function pick(def: DeviceDef) {
-    if (def.kind === "pedal") update(addPedal(rig, def.id));
-    else if (def.kind === "amp") update({ ...rig, ampId: def.id });
-    else update({ ...rig, guitarId: def.id });
+    update(use(rig, def));
+    picking = null;
+  }
+
+  function addCustom(def: DeviceDef) {
+    update(use({ ...rig, custom: [...rig.custom, def] }, def));
     picking = null;
   }
 
@@ -142,9 +153,12 @@
   <div class="backdrop" role="presentation" onclick={() => (picking = null)}></div>
   <div class="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
     <div class="picker-head">
-      <h2 id="picker-title">{PICK_TITLE[picking]}</h2>
+      <h2 id="picker-title">{adding ? "Wpisz sprzęt" : PICK_TITLE[picking]}</h2>
       <button class="btn" onclick={() => (picking = null)}>Zamknij</button>
     </div>
+    {#if adding}
+      <CustomGear initialKind={picking} onadd={addCustom} />
+    {:else}
     <label class="search">
       Szukaj po marce, modelu lub typie
       <input type="search" bind:value={query} placeholder="np. DS-1, reverb" autocomplete="off" autocorrect="off" />
@@ -163,7 +177,11 @@
       {:else}
         <li class="empty">Nic nie pasuje. Spróbuj krótszej nazwy.</li>
       {/each}
+      <li>
+        <button class="btn add" onclick={() => (adding = true)}>Nie ma na liście — wpisz</button>
+      </li>
     </ul>
+    {/if}
   </div>
 {/if}
 
