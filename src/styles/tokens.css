@@ -2,18 +2,22 @@
 @import "@fontsource/barlow-condensed/600.css";
 
 :root {
-  /* Surfaces: amp tolex and panel */
-  --c-bg: #16130f;
-  --c-surface: #211d18;
-  --c-panel: #2c2721;
-  --c-line: #3d362e;
-  --c-text: #ece3d0;
-  --c-text-dim: #a89d8a;
-  --c-text-faint: #6f6657;
+  /* Surfaces: dark stage, faint violet cast */
+  --c-bg: #121016;
+  --c-surface: #1c1922;
+  --c-panel: #27232f;
+  --c-line: #3a3445;
+  --c-text: #ece8f3;
+  --c-text-dim: #a59db2;
+  --c-text-faint: #6c6479;
+  --c-scrim: rgb(18 16 22 / 0.92);
+  --c-scrim-soft: rgb(18 16 22 / 0.7);
 
-  /* LED accents */
-  --c-led: #ffb238;        /* amber jewel light */
-  --c-led-glow: rgb(255 178 56 / 0.45);
+  /* LED accents — Ametyst: amethyst jewel light */
+  --c-led: #b78cff;
+  --c-led-glow: rgb(183 140 255 / 0.45);
+  --c-led-soft: rgb(183 140 255 / 0.12);
+  --c-on-led: #1b1029;     /* text on an LED-filled button */
   --c-ok: #3ee28a;         /* in tune */
   --c-ok-glow: rgb(62 226 138 / 0.45);
   --c-warn: #ff6b3d;       /* off / clip */

@@ -238,7 +238,7 @@
   .chip.on {
     border-color: var(--c-led);
     color: var(--c-text);
-    background: rgb(255 178 56 / 0.1);
+    background: var(--c-led-soft);
   }
 
   .modes {
@@ -329,7 +329,7 @@
     gap: var(--sp-2);
     padding: var(--sp-4);
     text-align: center;
-    background: radial-gradient(closest-side, rgb(22 19 15 / 0.92), rgb(22 19 15 / 0.7));
+    background: radial-gradient(closest-side, var(--c-scrim), var(--c-scrim-soft));
     border-radius: var(--r-lg);
   }
 
@@ -339,7 +339,7 @@
     border: 0;
     border-radius: 999px;
     background: var(--c-led);
-    color: #1d1405;
+    color: var(--c-on-led);
     font-family: var(--f-display);
     font-weight: 600;
     font-size: var(--fs-lg);

@@ -59,7 +59,10 @@
 
 <div class="shell">
   <header class="top">
-    <h1 class="title">{current.label}</h1>
+    <div class="heading">
+      <p class="brand"><span class="gem" aria-hidden="true"></span>Ametyst Guitar</p>
+      <h1 class="title">{current.label}</h1>
+    </div>
     <button class="icon-btn" aria-label="Ustawienia" onclick={() => (settingsOpen = true)}>
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
         <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
@@ -132,6 +135,33 @@
     background: linear-gradient(var(--c-bg) 70%, transparent);
   }
 
+  .heading {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-family: var(--f-display);
+    font-weight: 500;
+    font-size: var(--fs-xs);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--c-led);
+  }
+
+  .gem {
+    width: 7px;
+    height: 7px;
+    transform: rotate(45deg);
+    border-radius: 1px;
+    background: var(--c-led);
+    box-shadow: 0 0 8px 1px var(--c-led-glow);
+  }
+
   .title {
     margin: 0;
     font-family: var(--f-display);
@@ -177,7 +207,7 @@
     z-index: 10;
     display: flex;
     padding: 0 calc(var(--safe-left) + var(--sp-1)) var(--safe-bottom) calc(var(--safe-right) + var(--sp-1));
-    background: rgb(22 19 15 / 0.92);
+    background: var(--c-scrim);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border-top: 1px solid var(--c-line);
