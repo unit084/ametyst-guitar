@@ -1,0 +1,98 @@
+@import "@fontsource/barlow-condensed/500.css";
+@import "@fontsource/barlow-condensed/600.css";
+
+:root {
+  /* Surfaces: amp tolex and panel */
+  --c-bg: #16130f;
+  --c-surface: #211d18;
+  --c-panel: #2c2721;
+  --c-line: #3d362e;
+  --c-text: #ece3d0;
+  --c-text-dim: #a89d8a;
+  --c-text-faint: #6f6657;
+
+  /* LED accents */
+  --c-led: #ffb238;        /* amber jewel light */
+  --c-led-glow: rgb(255 178 56 / 0.45);
+  --c-ok: #3ee28a;         /* in tune */
+  --c-ok-glow: rgb(62 226 138 / 0.45);
+  --c-warn: #ff6b3d;       /* off / clip */
+
+  /* Type */
+  --f-display: "Barlow Condensed", "SF Pro Display", system-ui, sans-serif;
+  --f-body: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.75rem;
+  --fs-xxl: 3rem;
+
+  /* Space */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  --r-sm: 6px;
+  --r-md: 12px;
+  --r-lg: 20px;
+
+  --tap: 44px;
+  --col-max: 430px;
+  --tabbar-h: 58px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 120ms;
+  --dur-med: 240ms;
+  --dur-slow: 480ms;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-med: 80ms;
+    --dur-slow: 80ms;
+    --ease-spring: linear;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-family: var(--f-body);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-led);
+  outline-offset: 2px;
+}

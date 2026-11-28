@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.superpowers/
+.env
+.env.*
+.DS_Store
+*.local
