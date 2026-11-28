@@ -80,10 +80,17 @@ export function createMic(deps: MicDeps = {}): Mic {
   }
 
   async function acquire(): Promise<void> {
-    if (!ctx || !getUserMedia) return;
+    const owner = ctx;
+    if (!owner || !getUserMedia) return;
     stream?.getTracks().forEach((t) => t.stop());
     source?.disconnect();
-    stream = await getUserMedia(CONSTRAINTS);
+    const granted = await getUserMedia(CONSTRAINTS);
+    if (ctx !== owner) {
+      // stop() ran while the permission prompt was open: don't keep listening.
+      granted.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    stream = granted;
     const track = stream.getAudioTracks()[0];
     if (track) {
       track.onended = () => {
@@ -119,28 +126,33 @@ export function createMic(deps: MicDeps = {}): Mic {
       }
       set("starting");
       globalThis.document?.addEventListener?.("visibilitychange", onVisibility);
+      let owner: AudioContext | null = null;
       try {
         // Create + resume inside the gesture, before any await.
         ctx ??= createContext();
+        owner = ctx;
         ctx.onstatechange = onContextState;
         const resumed = ctx.resume();
         await acquire();
         await resumed;
+        if (ctx !== owner) return; // stopped meanwhile
         set(ctx.state === "running" ? "running" : "suspended");
       } catch (e) {
-        failWith(e);
+        if (ctx === owner) failWith(e);
       }
     },
 
     async resume() {
       if (!ctx) return this.start();
+      const owner = ctx;
       try {
         const resumed = ctx.resume();
         if (trackEnded()) await acquire();
         await resumed;
+        if (ctx !== owner) return;
         set(ctx.state === "running" ? "running" : "suspended");
       } catch (e) {
-        failWith(e);
+        if (ctx === owner) failWith(e);
       }
     },
 

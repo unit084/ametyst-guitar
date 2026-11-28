@@ -135,6 +135,29 @@ describe("createMic", () => {
     expect(mic.state()).toBe("idle");
   });
 
+  it("releases the mic when stop() happens while permission is still pending", async () => {
+    let grant!: (s: unknown) => void;
+    const late = new FakeStream();
+    const { mic, ctx } = setup(() => new Promise((r) => (grant = r)));
+    const starting = mic.start();
+    mic.stop();
+    grant(late);
+    await starting;
+    expect(late.track.stop).toHaveBeenCalled();
+    expect(ctx.createMediaStreamSource).not.toHaveBeenCalled();
+    expect(mic.state()).toBe("idle");
+  });
+
+  it("stays idle when permission is refused after stop()", async () => {
+    let refuse!: (e: unknown) => void;
+    const { mic } = setup(() => new Promise((_r, reject) => (refuse = reject)));
+    const starting = mic.start();
+    mic.stop();
+    refuse(new DOMException("no", "NotAllowedError"));
+    await starting;
+    expect(mic.state()).toBe("idle");
+  });
+
   it("onState returns an unsubscribe function", async () => {
     const { mic } = setup();
     const fn = vi.fn();
