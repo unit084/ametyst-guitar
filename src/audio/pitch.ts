@@ -12,11 +12,12 @@ const MIN_CLARITY = 0.85;
 // Reused between calls to avoid allocating every animation frame.
 let scratch = new Float32Array(0);
 
-export function detectPitch(buf: Float32Array, sampleRate: number): { freq: number; clarity: number } | null {
+/** minRms: silence gate (default 0.01); a ringing note may be followed lower (see PitchTracker). */
+export function detectPitch(buf: Float32Array, sampleRate: number, minRms = MIN_RMS): { freq: number; clarity: number } | null {
   const n = buf.length;
   let sum = 0;
   for (let i = 0; i < n; i++) sum += buf[i] * buf[i];
-  if (Math.sqrt(sum / n) < MIN_RMS) return null;
+  if (Math.sqrt(sum / n) < minRms) return null;
 
   const tauMin = Math.max(2, Math.floor(sampleRate / MAX_FREQ));
   const tauMax = Math.min(Math.ceil(sampleRate / MIN_FREQ), Math.floor(n / 2));
@@ -151,11 +152,44 @@ const ATTACK_MAX_MS = 400;
 const STEADY_SPAN_MS = 80;
 const STEADY_CENTS = 1;
 // Palm mute (Task 17): the newest samples fall far below the recent level
-// faster than any natural decay (≈ −10 dB within the envelope's release).
-// Windows that straddle the cut give skewed pitches, and PitchSmoother would
-// hold its median for another 300 ms, so the readout goes idle at once and
-// stays idle until the next pluck.
+// faster than a natural decay (≈ −10 dB inside the envelope's release).
+// Windows that straddle the cut give skewed pitches, so they are never shown.
 const OFFSET_DROP = 0.3;
+// Task 18: such a drop is only a *suspected* mute. Beating between partials or
+// a chorus pedal makes the same quick dips and then comes back; a latch that
+// waited for a new pluck left a ringing string on "idle". The last good value
+// is held while the drop is confirmed: it is a mute only if the level stays
+// down for DIP_CONFIRM_MS; recovering to DIP_RECOVER of the level before the
+// drop means it was a dip (also ends a confirmed mute, as a safety net).
+const DIP_CONFIRM_MS = 150;
+// The frames just before a drop is noticed already see the falling level and
+// read a few cents off; hold the value from before the fall instead.
+const DIP_LOOKBACK_MS = 50;
+const DIP_RECOVER = 0.5;
+// Task 18: sensitivity follows the room noise, not a fixed 0.01. A note may
+// start (pluck) and keep being read while it is ≥ 22 dB over the noise
+// (measured: smoothed error ≤ ~2.5 ct on every string at 22 dB, 3.4 ct on low
+// E at 20 dB). Never stricter than the old 0.01, never below 0.0015 (an
+// unplugged electric at the phone mic is ~0.001–0.005). A note has to begin
+// with a pluck-like jump, so a steady hum never starts a reading.
+const SUSTAIN_SNR = 12.6; // 22 dB
+const GATE_MIN = 0.0015;
+const NOISE_DOWN_MS = 200; // the noise estimate falls fast…
+const NOISE_UP_MS = 3000; // …and rises slowly (a fading note is not noise)
+// A window whose two halves differ by more than this in level (a beat's slope,
+// the start of a mute) skews YIN by a few cents: such frames are not used.
+const LEVEL_SWING = 1.6;
+
+/** Ratio between the louder and the quieter half of the window. */
+function levelSwing(buf: Float32Array): number {
+  const h = buf.length >> 1;
+  let a = 0;
+  let b = 0;
+  for (let i = 0; i < h; i++) a += buf[i] * buf[i];
+  for (let i = h; i < buf.length; i++) b += buf[i] * buf[i];
+  if (a === 0 || b === 0) return Infinity;
+  return Math.sqrt(Math.max(a, b) / Math.min(a, b));
+}
 
 function freshLevel(buf: Float32Array): number {
   const from = Math.max(0, buf.length - FRESH);
@@ -174,52 +208,109 @@ export class PitchTracker {
   private lastT: number | null = null;
   private attackSince: number | null = null;
   private history: { t: number; f: number }[] = [];
+  private inNote = false;
+  private lastGood: number | null = null;
+  private recentGood: { t: number; f: number }[] = [];
+  private dip: { since: number; ref: number; hold: number | null } | null = null;
   private muted = false;
+  private muteRef = 0;
+  /** Room noise level, learnt while no note rings. Kept across reset(). */
+  private noise: number | null = null;
 
   update(
     buf: Float32Array,
     sampleRate: number,
     tMs: number,
-  ): { phase: PitchPhase; freq: number | null; raw: number | null } {
+  ): { phase: PitchPhase; freq: number | null; raw: number | null; muted: boolean } {
     // Onset: the newest samples are clearly louder than the level so far
     // (from silence, or a new pluck over a ringing string).
     const level = freshLevel(buf);
     const dt = this.lastT == null ? 0 : Math.max(0, tMs - this.lastT);
     this.lastT = tMs;
     const before = this.env * Math.exp(-dt / ENV_RELEASE_MS); // where a natural fade would be now
-    const onset = level >= MIN_RMS && level > ONSET_RISE * this.env;
-    const offset = !onset && this.env >= MIN_RMS && level < OFFSET_DROP * before;
+    const onset = level >= this.gate() && level > ONSET_RISE * this.env;
+    const drop = !onset && this.inNote && this.env >= this.gate() && level < OFFSET_DROP * before;
     this.env = level > this.env ? level : before;
 
-    if (offset) {
-      this.muted = true;
-      this.smoother.reset();
-      this.attackSince = null;
-      this.history = [];
+    if (!this.inNote && !onset) {
+      if (this.noise == null) this.noise = level;
+      else {
+        const tau = level < this.noise ? NOISE_DOWN_MS : NOISE_UP_MS;
+        this.noise += (level - this.noise) * (1 - Math.exp(-dt / tau));
+      }
     }
-    if (onset) this.muted = false;
-    if (this.muted) return { phase: "idle", freq: null, raw: null };
-
-    const r = detectPitch(buf, sampleRate);
-    const smoothed = this.smoother.push(r?.freq ?? null, tMs);
 
     if (onset) {
+      this.muted = false;
+      this.dip = null;
+      this.inNote = true;
       this.attackSince = tMs;
       this.history = [];
     }
+
+    if (this.muted) {
+      if (level < DIP_RECOVER * this.muteRef) return this.idle(true);
+      this.muted = false; // the "mute" came back up: it was not one
+      this.inNote = true;
+    }
+
+    if (drop && !this.dip) {
+      const pre = this.recentGood.filter((g) => tMs - g.t >= DIP_LOOKBACK_MS).at(-1) ?? this.recentGood[0];
+      this.dip = { since: tMs, ref: before, hold: pre?.f ?? this.lastGood };
+    }
+    if (this.dip) {
+      if (level >= DIP_RECOVER * this.dip.ref) {
+        this.dip = null; // just a dip
+      } else if (tMs - this.dip.since >= DIP_CONFIRM_MS) {
+        this.muted = true;
+        this.muteRef = this.dip.ref;
+        this.dip = null;
+        return this.idle(true);
+      } else {
+        // Undecided: show the last good value, measure nothing from the cut.
+        const hold = this.dip.hold;
+        if (this.attackSince != null || hold == null) return { phase: "attack", freq: null, raw: hold, muted: false };
+        return { phase: "stable", freq: hold, raw: hold, muted: false };
+      }
+    }
+
+    let r = detectPitch(buf, sampleRate, this.inNote ? this.gate() : MIN_RMS);
+    // While a note rings, frames over a steep level change are left out.
+    if (r && this.attackSince == null && this.lastGood != null && levelSwing(buf) > LEVEL_SWING) r = null;
+    const smoothed = this.smoother.push(r?.freq ?? null, tMs);
 
     if (this.attackSince != null) {
       const age = tMs - this.attackSince;
       if (r) this.history.push({ t: tMs, f: r.freq });
       this.history = this.history.filter((h) => tMs - h.t <= STEADY_SPAN_MS * 2);
       if (age < ATTACK_MAX_MS && !(age >= ATTACK_MIN_MS && this.steady(tMs))) {
-        return { phase: "attack", freq: null, raw: smoothed };
+        return { phase: "attack", freq: null, raw: smoothed, muted: false };
       }
       this.attackSince = null;
     }
 
-    if (smoothed == null) return { phase: "idle", freq: null, raw: null };
-    return { phase: "stable", freq: smoothed, raw: smoothed };
+    if (smoothed == null) return this.idle(false);
+    this.inNote = true;
+    this.lastGood = smoothed;
+    this.recentGood.push({ t: tMs, f: smoothed });
+    this.recentGood = this.recentGood.filter((g) => tMs - g.t <= DIP_LOOKBACK_MS * 3);
+    return { phase: "stable", freq: smoothed, raw: smoothed, muted: false };
+  }
+
+  /** Level a note must have to start and to keep being read: 22 dB over the noise, within [0.0015, 0.01]. */
+  private gate(): number {
+    if (this.noise == null) return MIN_RMS;
+    return Math.min(MIN_RMS, Math.max(GATE_MIN, SUSTAIN_SNR * this.noise));
+  }
+
+  private idle(muted: boolean) {
+    this.smoother.reset();
+    this.inNote = false;
+    this.lastGood = null;
+    this.recentGood = [];
+    this.attackSince = null;
+    this.history = [];
+    return { phase: "idle" as const, freq: null, raw: null, muted };
   }
 
   /** Pitch moved less than STEADY_CENTS over the last STEADY_SPAN_MS. */
@@ -230,12 +321,18 @@ export class PitchTracker {
     return Math.abs(1200 * Math.log2(now.f / then.f)) < STEADY_CENTS;
   }
 
+  /** Forget the current note (keeps the learnt room noise). */
   reset(): void {
     this.smoother.reset();
     this.env = 0;
     this.lastT = null;
     this.attackSince = null;
     this.history = [];
+    this.inNote = false;
+    this.lastGood = null;
+    this.recentGood = [];
+    this.dip = null;
     this.muted = false;
+    this.muteRef = 0;
   }
 }

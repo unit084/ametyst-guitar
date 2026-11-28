@@ -43,6 +43,16 @@
 
   let reading = $state<Reading | null>(null);
   let attack = $state(false); // a fresh pluck is settling: bubble shows "…"
+  // After a note rings out, its last reading stays, dimmed, until the next
+  // pluck or for HELD_MS — so the result does not vanish mid-glance. A palm
+  // mute clears it at once.
+  const HELD_MS = 3000;
+  let held = $state<Reading | null>(null);
+  let heldUntil = 0;
+  // Nothing heard for a while with the mic on: an unplugged electric is very quiet.
+  const QUIET_HINT_MS = 4000;
+  let heardAt = 0;
+  let quietHint = $state(false);
   let points = $state.raw<{ ageMs: number; cents: number | null }[]>([]);
   let fx: HTMLCanvasElement | undefined = $state();
 
@@ -93,6 +103,7 @@
     raf = requestAnimationFrame(frame);
     let freq: number | null = null;
     let phase: PitchPhase = "idle";
+    let muted = false;
     if (mic.read(buf)) {
       if (reference.holding(now, level(buf))) {
         // Bubble and trace stand still; nothing of the speaker's tone is kept.
@@ -105,11 +116,19 @@
       const u = pitch.update(buf, mic.sampleRate(), now);
       phase = u.phase;
       freq = u.freq; // only set once the pluck has settled
+      muted = u.muted;
     }
 
     attack = phase === "attack";
     // During the attack: no reading, a gap in the trace, no in-tune timing.
     const next = freq == null ? null : computeReading(freq, mode, tuning, manualIndex);
+    if (next || attack || muted) held = null;
+    else if (reading && phase === "idle") {
+      held = reading; // the note just rang out
+      heldUntil = now + HELD_MS;
+    } else if (held && now > heldUntil) held = null;
+    if (phase !== "idle") heardAt = now;
+    quietHint = now - heardAt > QUIET_HINT_MS;
     reading = next;
     trace.push(next?.cents ?? null, now);
     points = trace.points(now);
@@ -123,6 +142,7 @@
   }
 
   function startLoop() {
+    heardAt = performance.now();
     if (!raf) raf = requestAnimationFrame(frame);
   }
   function stopLoop() {
@@ -133,6 +153,8 @@
   /** The target changed: old history and smoothing no longer apply. */
   function restart() {
     reading = null; // it was measured against the old target
+    held = null;
+    quietHint = false;
     attack = false;
     pitch.reset();
     trace.clear();
@@ -172,9 +194,12 @@
     mic.stop();
   });
 
-  const advice = $derived(instruction(reading?.cents ?? null));
+  // What the bubble, plate and headstock show: the live reading, else the held one.
+  const shown = $derived(reading ?? held);
+  const isHeld = $derived(reading == null && held != null);
+  const advice = $derived(instruction(shown?.cents ?? null));
   const activeString = $derived(
-    mode === "chromatic" ? null : mode === "manual" ? manualIndex : (reading?.stringIndex ?? null),
+    mode === "chromatic" ? null : mode === "manual" ? manualIndex : (shown?.stringIndex ?? null),
   );
 </script>
 
@@ -199,9 +224,9 @@
   </div>
 
   <div class="stage">
-    <div class="meter {advice.tone ?? 'idle'}">
-      <div class="bubble" class:wide={reading && displayCents(reading.cents).length > 3}>
-        <span class="cents">{reading ? displayCents(reading.cents) : attack ? "…" : "–"}</span>
+    <div class="meter {advice.tone ?? 'idle'}" class:held={isHeld}>
+      <div class="bubble" class:wide={shown && displayCents(shown.cents).length > 3}>
+        <span class="cents">{shown ? displayCents(shown.cents) : attack ? "…" : "–"}</span>
         {#if advice.tone === "ok"}<span class="check" aria-hidden="true">✓</span>{/if}
       </div>
       <p class="word" aria-live="polite">{advice.label ?? (micState !== "running" ? "" : attack ? "Słucham…" : mode === "manual" ? "Wybierz strunę i zagraj" : "Zagraj strunę")}</p>
@@ -209,17 +234,19 @@
 
     <div class="history">
       <span class="sign flat" aria-hidden="true">♭</span>
-      <TraceView {points} />
+      <TraceView {points} held={isHeld ? held!.cents : null} />
       <span class="sign sharp" aria-hidden="true">♯</span>
-      <div class="plate {advice.tone ?? 'idle'}" aria-label="Nuta">
-        <span class="letter">{reading?.label ?? "–"}</span>
-        {#if mode === "chromatic" && reading}<span class="octave">{reading.octave}</span>{/if}
+      <div class="plate {advice.tone ?? 'idle'}" class:held={isHeld} aria-label="Nuta">
+        <span class="letter">{shown?.label ?? "–"}</span>
+        {#if mode === "chromatic" && shown}<span class="octave">{shown.octave}</span>{/if}
       </div>
     </div>
 
     <canvas class="fx" bind:this={fx} aria-hidden="true"></canvas>
     {#if silentHint}
       <p class="silent" role="status">Nie słychać? Wyłącz tryb cichy w iPhonie.</p>
+    {:else if quietHint && micState === "running" && !playing}
+      <p class="silent quiet" role="status">Elektryk bez wzmacniacza gra cicho — przyłóż telefon blisko korpusu lub podłącz wzmacniacz.</p>
     {/if}
 
     {#if micState !== "running"}
@@ -447,6 +474,12 @@
 
   .neck {
     position: relative;
+  }
+  /* The last reading of a note that has rung out. */
+  .meter.held,
+  .plate.held {
+    opacity: 0.45;
+    transition: opacity var(--dur-med) var(--ease-out);
   }
   /* Floats over the trace (frozen while a tone plays) for a few seconds, once. */
   .silent {

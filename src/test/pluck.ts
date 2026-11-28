@@ -18,6 +18,12 @@ export type PluckOpts = {
   amplitude?: number;
   decayS?: number; // fundamental decay time constant
   seed?: number;
+  /** Extra pitch offset in cents over time (e.g. turning a tuning peg). */
+  pitchCents?: (tS: number) => number;
+  /** Amplitude factor over time (beating, a chorus pedal's level wobble). */
+  ampMod?: (tS: number) => number;
+  /** Relative level of partial k (index 0 = fundamental); default 1/k. */
+  harmonicGains?: number[];
 };
 
 function rng(seed: number) {
@@ -45,17 +51,18 @@ export function pluck(o: PluckOpts): Float32Array {
   // Phase-continuous synthesis so the glide does not click.
   for (let i = 0; i < n; i++) {
     const t = i / sr;
-    const ratio = Math.pow(2, (glide * Math.exp(-t / tauG)) / 1200);
+    const ratio = Math.pow(2, (glide * Math.exp(-t / tauG) + (o.pitchCents?.(t) ?? 0)) / 1200);
+    const am = o.ampMod?.(t) ?? 1;
     let v = 0;
     for (let k = 1; k <= N; k++) {
       const fk = k * o.f0 * Math.sqrt(1 + B * k * k) * ratio;
       if (fk > sr / 2.2) break;
       phase[k] += (2 * Math.PI * fk) / sr;
-      const a = (1 / k) * Math.exp(-t / (decay / (1 + 0.35 * (k - 1))));
+      const a = (o.harmonicGains?.[k - 1] ?? 1 / k) * Math.exp(-t / (decay / (1 + 0.35 * (k - 1))));
       v += a * Math.sin(phase[k]);
     }
     const attackNoise = t < 0.012 ? 0.5 * rand() * (1 - t / 0.012) : 0;
-    out[i] = amp * v + amp * attackNoise + (o.noise ?? 0) * rand();
+    out[i] = amp * am * v + amp * attackNoise + (o.noise ?? 0) * rand();
   }
   return out;
 }
@@ -94,4 +101,25 @@ export function muteAt(signal: Float32Array, sampleRate: number, atS: number, ra
     out[i] *= 1 - k * (1 - residual);
   }
   return out;
+}
+
+/** Scale so the RMS between fromS and toS equals `rms` (a realistic phone-mic level). */
+export function scaleToRms(signal: Float32Array, sampleRate: number, fromS: number, toS: number, rms: number): Float32Array {
+  const a = Math.round(fromS * sampleRate);
+  const b = Math.round(toS * sampleRate);
+  let sum = 0;
+  for (let i = a; i < b; i++) sum += signal[i] * signal[i];
+  const k = rms / Math.sqrt(sum / (b - a));
+  return signal.map((v) => v * k);
+}
+
+/** Add background noise after scaling (room + mic self-noise). */
+export function withNoise(signal: Float32Array, level: number, seed = 99): Float32Array {
+  let s = seed;
+  return signal.map((v) => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return v + level * (((s >>> 0) / 4294967296) * 2 - 1);
+  });
 }

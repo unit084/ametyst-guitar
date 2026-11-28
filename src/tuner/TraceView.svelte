@@ -2,7 +2,12 @@
   import { instruction, type Tone } from "./trace";
 
   /** Pitch history scrolling downwards: newest at the top, x = cents (±50). */
-  let { points, windowMs = 3000 }: { points: { ageMs: number; cents: number | null }[]; windowMs?: number } = $props();
+  /** held: cents of a note that has rung out — drawn as a dimmed dot at the top. */
+  let {
+    points,
+    windowMs = 3000,
+    held = null,
+  }: { points: { ageMs: number; cents: number | null }[]; windowMs?: number; held?: number | null } = $props();
 
   let canvas = $state<HTMLCanvasElement>();
 
@@ -49,6 +54,13 @@
     }
 
     const head = points.at(-1);
+    if (held != null && !(head && head.cents !== null)) {
+      ctx.globalAlpha = 0.4;
+      ctx.fillStyle = colour[instruction(held).tone!];
+      ctx.beginPath();
+      ctx.arc(x(held), y(0), 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (head && head.cents !== null) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = colour[instruction(head.cents).tone!];

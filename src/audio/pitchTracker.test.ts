@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterSilence, analyserWindow, muteAt, overlay, pluck } from "../test/pluck";
+import { afterSilence, analyserWindow, muteAt, overlay, pluck, scaleToRms, withNoise } from "../test/pluck";
 import { PitchTracker, detectPitch, type PitchPhase } from "./pitch";
 
 const SR = 48000;
@@ -7,7 +7,7 @@ const STRINGS = [82.41, 110, 146.83, 196, 246.94, 329.63];
 const LEAD = 0.3; // silence before the pluck
 const cents = (f: number, ref: number) => 1200 * Math.log2(f / ref);
 
-type Frame = { t: number; phase: PitchPhase; freq: number | null; raw: number | null };
+type Frame = { t: number; phase: PitchPhase; freq: number | null; raw: number | null; muted: boolean };
 
 function run(signal: Float32Array, fps: number, tracker = new PitchTracker()): Frame[] {
   const out: Frame[] = [];
@@ -94,8 +94,11 @@ describe("PitchTracker: end of a note", () => {
         const frames = run(sig, fps);
         const mute = muteS * 1000;
         expect(frames.some((f) => f.t < mute && f.phase === "stable")).toBe(true);
-        // Before the old 300 ms hold would even begin, the readout is gone…
-        for (const f of frames.filter((f) => f.t >= mute + 60)) expect(f.phase).toBe("idle");
+        // A drop is confirmed as a mute within ~150 ms (the last good value is held meanwhile)…
+        for (const f of frames.filter((f) => f.t >= mute + 200)) {
+          expect(f.phase).toBe("idle");
+          expect(f.muted).toBe(true);
+        }
         // …and nothing distorted by the cut is shown on the way.
         for (const f of frames.filter((f) => f.t >= mute && f.phase === "stable")) {
           expect(Math.abs(cents(f.freq!, f0))).toBeLessThanOrEqual(1);
@@ -133,5 +136,118 @@ describe("PitchTracker: end of a note", () => {
     const stable = frames.filter((f) => f.t >= next && f.phase === "stable");
     expect(stable.length).toBeGreaterThan(10);
     for (const f of stable) expect(Math.abs(cents(f.freq!, 146.83))).toBeLessThanOrEqual(3);
+  });
+});
+
+/** A phone-mic recording: scaled to a realistic level, room noise on top. */
+function realistic(o: Parameters<typeof pluck>[0], rms: number, noiseAmp: number): Float32Array {
+  return withNoise(afterSilence(scaleToRms(pluck(o), SR, 0.05, 0.15, rms), SR, LEAD), noiseAmp, 21);
+}
+
+/** Frames from the first "stable" up to `untilMs` (absolute). */
+function sustain(frames: Frame[], untilMs: number): Frame[] {
+  const first = frames.findIndex((f) => f.phase === "stable");
+  expect(first).toBeGreaterThanOrEqual(0);
+  return frames.slice(first).filter((f) => f.t <= untilMs);
+}
+
+describe("PitchTracker: a ringing string on a real guitar (Task 18)", () => {
+  const until = (LEAD + 2.5) * 1000; // the string is still loud here
+
+  for (const fps of [60, 120]) {
+    it(`stays on through deep 4 Hz beating — no false mute, no false pluck (${fps} fps)`, () => {
+      const beat = (t: number) => Math.abs(Math.cos(Math.PI * 4 * t)) * 0.9 + 0.1;
+      const frames = run(realistic({ f0: 110, seconds: 4, decayS: 3, ampMod: beat, seed: 4 }, 0.05, 0.0015), fps);
+      for (const f of sustain(frames, until)) {
+        expect(f.phase, `at ${Math.round(f.t)} ms`).toBe("stable");
+        expect(Math.abs(cents(f.freq!, 110))).toBeLessThanOrEqual(3);
+      }
+    });
+
+    it(`stays on with a chorus pedal (level ±30 %, pitch ±4 ct at 1 Hz) (${fps} fps)`, () => {
+      const frames = run(
+        realistic(
+          { f0: 146.83, seconds: 4, decayS: 3, ampMod: (t) => 1 + 0.3 * Math.sin(2 * Math.PI * t), pitchCents: (t) => 4 * Math.sin(2 * Math.PI * t), seed: 5 },
+          0.05,
+          0.0015,
+        ),
+        fps,
+      );
+      for (const f of sustain(frames, until)) expect(f.phase, `at ${Math.round(f.t)} ms`).toBe("stable");
+    });
+
+    it(`follows a tuning-peg turn (−30 → 0 ct over 2 s) live, within 3 ct, never back to attack (${fps} fps)`, () => {
+      const peg = (t: number) => (t < 0.5 ? -30 : t > 2.5 ? 0 : -30 + 15 * (t - 0.5));
+      const frames = run(realistic({ f0: 110 * Math.pow(2, 0), seconds: 4, decayS: 4, pitchCents: peg, seed: 6 }, 0.05, 0.0015), fps);
+      const span = sustain(frames, (LEAD + 3) * 1000);
+      for (const f of span) {
+        expect(f.phase, `at ${Math.round(f.t)} ms`).toBe("stable");
+        const truth = 110 * Math.pow(2, peg(f.t / 1000 - LEAD) / 1200);
+        expect(Math.abs(cents(f.freq!, truth)), `at ${Math.round(f.t)} ms`).toBeLessThanOrEqual(3);
+      }
+      // The readout really moved with the peg.
+      expect(cents(span[0].freq!, 110)).toBeLessThan(-25);
+      expect(Math.abs(cents(span.at(-1)!.freq!, 110))).toBeLessThan(3);
+    });
+  }
+
+  it("keeps reading a quiet, long-ringing string in a quiet room until it is too faint to measure accurately", () => {
+    // Phone-level signal (RMS 0.02 at the start), quiet room. The old fixed gate (RMS 0.01) ended it at ~1.4 s.
+    const frames = run(realistic({ f0: 110, seconds: 5, decayS: 2, seed: 7 }, 0.02, 0.0005), 60);
+    const span = sustain(frames, (LEAD + 2.6) * 1000);
+    for (const f of span) {
+      expect(f.phase, `at ${Math.round(f.t)} ms`).toBe("stable");
+      expect(Math.abs(cents(f.freq!, 110)), `at ${Math.round(f.t)} ms`).toBeLessThanOrEqual(3);
+    }
+    expect(frames.at(-1)!.phase).toBe("idle");
+    expect(frames.at(-1)!.muted).toBe(false);
+  });
+
+  it("does not start a reading from a quiet steady hum without a pluck", () => {
+    const n = 3 * SR;
+    const hum = new Float32Array(n);
+    for (let i = 0; i < n; i++) hum[i] = 0.006 * Math.min(1, i / SR) * Math.sin((2 * Math.PI * 100 * i) / SR);
+    expect(run(withNoise(hum, 0.0005, 3), 60).every((f) => f.phase === "idle")).toBe(true);
+  });
+
+  describe("acoustic guitar: long sustain, body resonance, beating", () => {
+    const strong23 = [1, 0.9, 0.7, 0.3, 0.2, 0.12, 0.08, 0.05];
+    for (const [hz, depth, decayS, rms] of [
+      [0.5, 0.4, 6, 0.03],
+      [1.5, 0.4, 4, 0.03],
+      [3, 0.4, 3, 0.03],
+      [1.5, 0.4, 4, 0.015], // played softly / phone further away
+    ] as const) {
+      it(`reads continuously through ${hz} Hz beating ±${depth * 100}% (decay ${decayS} s, RMS ${rms})`, () => {
+        for (const f0 of [82.41, 146.83, 246.94]) {
+          const am = (t: number) => 1 + depth * Math.sin(2 * Math.PI * hz * t);
+          const frames = run(realistic({ f0, seconds: 6, decayS, ampMod: am, harmonicGains: strong23, inharmonicity: 1e-4, seed: 8 }, rms, 0.0006), 60);
+          const span = sustain(frames, (LEAD + 3) * 1000);
+          expect(span.at(-1)!.t).toBeGreaterThan((LEAD + 2.9) * 1000);
+          for (const f of span) {
+            expect(f.phase, `${f0} Hz at ${Math.round(f.t)} ms`).toBe("stable");
+            expect(Math.abs(cents(f.freq!, f0)), `${f0} Hz at ${Math.round(f.t)} ms`).toBeLessThanOrEqual(3);
+          }
+        }
+      });
+    }
+  });
+
+  describe("electric guitar without an amp (quiet, phone mic)", () => {
+    for (const rms of [0.004, 0.002]) {
+      it(`picks up a pluck at RMS ${rms} and reads it within 3 ct`, () => {
+        for (const f0 of [82.41, 196, 329.63]) {
+          const frames = run(realistic({ f0, seconds: 3, decayS: 2, glideCents: 8, glideTauS: 0.06, seed: 10 }, rms, 0.0002), 60);
+          const stable = frames.filter((f) => f.phase === "stable");
+          expect(stable.length, `${f0} Hz`).toBeGreaterThan(30); // > 0.5 s of readings
+          for (const f of stable) expect(Math.abs(cents(f.freq!, f0)), `${f0} Hz at ${Math.round(f.t)} ms`).toBeLessThanOrEqual(3);
+        }
+      });
+    }
+  });
+
+  it("never shows anything for room noise at RMS 0.001", () => {
+    const noise = withNoise(new Float32Array(4 * SR), 0.001 * Math.sqrt(3), 5); // uniform: amp = rms·√3
+    for (const fps of [60, 120]) expect(run(noise, fps).every((f) => f.phase === "idle")).toBe(true);
   });
 });
