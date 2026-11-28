@@ -2,12 +2,16 @@
   import { onDestroy } from "svelte";
   import { createMic, type MicState } from "../audio/mic";
   import { PitchSmoother, detectPitch } from "../audio/pitch";
-  import { IN_TUNE_CENTS, TUNINGS } from "../audio/tunings";
+  import { getAudio, pluck } from "../audio/synth";
+  import { TUNINGS } from "../audio/tunings";
   import { load, save } from "../lib/storage";
   import { burst } from "./particles";
-  import { InTuneTracker, computeReading, formatOffset, type Reading, type TunerMode } from "./reading";
-  import StringRow from "./StringRow.svelte";
-  import TunerDial from "./TunerDial.svelte";
+  import Headstock from "./Headstock.svelte";
+  import { InTuneTracker, computeReading, type Reading, type TunerMode } from "./reading";
+  import { ReferenceHold } from "./reference";
+  import { createScreenLock } from "./screenLock";
+  import { displayCents, instruction, TraceBuffer } from "./trace";
+  import TraceView from "./TraceView.svelte";
 
   const MODES: { id: TunerMode; label: string }[] = [
     { id: "auto", label: "Auto" },
@@ -26,56 +30,88 @@
   const tuning = $derived(TUNINGS.find((t) => t.id === tuningId) ?? TUNINGS[0]);
 
   const mic = createMic();
+  // Keep the screen on while tuning (Safari 16.4+).
+  const screenLock = createScreenLock(() => navigator.wakeLock?.request("screen"));
   let micState = $state<MicState>(mic.state());
   const offState = mic.onState((s) => {
     micState = s;
     if (s === "running") startLoop();
     else stopLoop();
-    if (s === "running") void lockScreen();
-    else releaseScreen();
+    if (s === "running") screenLock.on();
+    else screenLock.off();
   });
 
   let reading = $state<Reading | null>(null);
-  let needle = $state(0);
-  let inTune = $state(false);
-  let flash = $state(0);
+  let points = $state.raw<{ ageMs: number; cents: number | null }[]>([]);
   let fx: HTMLCanvasElement | undefined = $state();
-  let dialBox: HTMLDivElement | undefined = $state();
 
   const buf = new Float32Array(4096);
   const smoother = new PitchSmoother();
   const tracker = new InTuneTracker();
+  const trace = new TraceBuffer();
+  const reference = new ReferenceHold();
   let raf = 0;
+
+  // The reference tone of a tapped string.
+  let playing = $state<{ index: number; tap: number } | null>(null);
+  let silentHint = $state(false);
+  let silence: (() => void) | null = null;
+  let playTimer: ReturnType<typeof setTimeout> | undefined;
+  let hintTimer: ReturnType<typeof setTimeout> | undefined;
+  let taps = 0;
+
+  function stopTone() {
+    clearTimeout(playTimer);
+    silence?.();
+    silence = null;
+    playing = null;
+    reference.stop();
+  }
+
+  function playString(i: number) {
+    stopTone();
+    if (mode === "manual" && i !== manualIndex) pickString(i);
+    getAudio(); // inside the tap, as iOS requires
+    silence = pluck(tuning.strings[i]);
+    playing = { index: i, tap: ++taps };
+    reference.start(performance.now());
+    tracker.update(null, 0); // a hold begun before the tap doesn't carry over
+    playTimer = setTimeout(() => (playing = null), 2000);
+
+    if (!load("tuner-silent-hint", false)) {
+      save("tuner-silent-hint", true);
+      silentHint = true;
+      hintTimer = setTimeout(() => (silentHint = false), 6000);
+    }
+  }
+
+  const level = (b: Float32Array) => Math.sqrt(b.reduce((sum, v) => sum + v * v, 0) / b.length);
 
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
     let freq: number | null = null;
     if (mic.read(buf)) {
+      if (reference.holding(now, level(buf))) {
+        // Bubble and trace stand still; nothing of the speaker's tone is kept.
+        smoother.reset();
+        return;
+      }
+      // The player cut in with a real string: drop the reference.
+      if (playing) stopTone();
       const r = detectPitch(buf, mic.sampleRate());
       freq = smoother.push(r?.freq ?? null, now);
     }
 
-    if (freq == null) {
-      reading = null;
-      inTune = false;
-      tracker.update(null, now);
-      needle += (0 - needle) * 0.12;
-      return;
-    }
-
-    const next = computeReading(freq, mode, tuning, manualIndex);
+    const next = freq == null ? null : computeReading(freq, mode, tuning, manualIndex);
     reading = next;
-    inTune = Math.abs(next.cents) < IN_TUNE_CENTS;
-    const target = Math.max(-50, Math.min(50, next.cents));
-    needle += (target - needle) * 0.3;
+    trace.push(next?.cents ?? null, now);
+    points = trace.points(now);
 
-    if (tracker.update(next.cents, now)) {
-      flash += 1;
-      if (next.stringIndex != null) tuned = new Set(tuned).add(next.stringIndex);
-      if (fx && dialBox) {
-        const w = dialBox.clientWidth;
-        burst(fx, w / 2, w * (14 / 320), getComputedStyle(fx).getPropertyValue("--c-ok").trim() || "#3ee28a");
-      }
+    // The key restarts the hold when the next string comes in over a ringing one.
+    if (tracker.update(next?.cents ?? null, now, next ? `${next.stringIndex} ${next.label}${next.octave}` : undefined)) {
+      if (next?.stringIndex != null) tuned = new Set(tuned).add(next.stringIndex);
+      // Sparks from the middle of the bubble.
+      if (fx) burst(fx, fx.clientWidth / 2, 40, getComputedStyle(fx).getPropertyValue("--c-ok").trim() || "#3ee28a");
     }
   }
 
@@ -85,59 +121,57 @@
   function stopLoop() {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
-    reading = null;
-    inTune = false;
+    restart();
+  }
+  /** The target changed: old history and smoothing no longer apply. */
+  function restart() {
+    reading = null; // it was measured against the old target
     smoother.reset();
+    trace.clear();
+    points = [];
   }
 
-  // Keep the screen on while tuning (Safari 16.4+). Best effort.
-  let wake: { release(): Promise<void> } | null = null;
-  async function lockScreen() {
-    try {
-      wake = (await (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock?.request("screen")) ?? null;
-    } catch {
-      wake = null;
-    }
-  }
-  function releaseScreen() {
-    void wake?.release().catch(() => {});
-    wake = null;
+  function startOver() {
+    tuned = new Set();
+    tracker.update(null, 0);
   }
 
   function pickTuning(id: string) {
+    stopTone();
     tuningId = id;
     save("tuning", id);
-    tuned = new Set();
-    smoother.reset();
+    startOver();
+    restart();
   }
 
   function pickMode(m: TunerMode) {
     mode = m;
     save("tuner-mode", m);
-    smoother.reset();
+    restart();
   }
 
   function pickString(i: number) {
     manualIndex = i;
+    restart();
   }
 
   onDestroy(() => {
     offState();
     stopLoop();
-    releaseScreen();
+    screenLock.off();
+    stopTone();
+    clearTimeout(hintTimer);
     mic.stop();
   });
 
-  const hint = $derived.by(() => {
-    if (!reading) return micState === "running" ? "Zagraj strunę" : "";
-    if (inTune) return "Czysto";
-    if (mode === "chromatic") return reading.cents < 0 ? "Za nisko" : "Za wysoko";
-    return reading.cents < 0 ? "Za nisko — dokręć" : "Za wysoko — popuść";
-  });
-
-  const activeString = $derived(mode === "manual" ? manualIndex : (reading?.stringIndex ?? null));
-  const live = $derived(micState === "running" && reading != null);
+  const advice = $derived(instruction(reading?.cents ?? null));
+  const activeString = $derived(
+    mode === "chromatic" ? null : mode === "manual" ? manualIndex : (reading?.stringIndex ?? null),
+  );
 </script>
+
+<!-- The system drops the wake lock whenever the page is hidden. -->
+<svelte:document onvisibilitychange={() => document.visibilityState === "visible" && screenLock.refresh()} />
 
 <div class="tuner">
   <div class="tunings" role="radiogroup" aria-label="Strojenie">
@@ -156,22 +190,29 @@
     {/each}
   </div>
 
-  <div class="stage" bind:this={dialBox}>
-    <TunerDial {needle} {live} {inTune} {flash} />
-    <canvas class="fx" bind:this={fx} aria-hidden="true"></canvas>
-
-    <div class="readout" class:live class:in-tune={inTune} aria-live="polite">
-      {#if reading}
-        <div class="note">
-          <span class="letter">{reading.label}</span><span class="octave">{reading.octave}</span>
-        </div>
-        <div class="cents">{formatOffset(reading.cents)}</div>
-      {:else}
-        <div class="note idle"><span class="letter">–</span></div>
-        <div class="cents">&nbsp;</div>
-      {/if}
-      <div class="hint">{hint}</div>
+  <div class="stage">
+    <div class="meter {advice.tone ?? 'idle'}">
+      <div class="bubble" class:wide={reading && displayCents(reading.cents).length > 3}>
+        <span class="cents">{reading ? displayCents(reading.cents) : "–"}</span>
+        {#if advice.tone === "ok"}<span class="check" aria-hidden="true">✓</span>{/if}
+      </div>
+      <p class="word" aria-live="polite">{advice.label ?? (micState !== "running" ? "" : mode === "manual" ? "Wybierz strunę i zagraj" : "Zagraj strunę")}</p>
     </div>
+
+    <div class="history">
+      <span class="sign flat" aria-hidden="true">♭</span>
+      <TraceView {points} />
+      <span class="sign sharp" aria-hidden="true">♯</span>
+      <div class="plate {advice.tone ?? 'idle'}" aria-label="Nuta">
+        <span class="letter">{reading?.label ?? "–"}</span>
+        {#if mode === "chromatic" && reading}<span class="octave">{reading.octave}</span>{/if}
+      </div>
+    </div>
+
+    <canvas class="fx" bind:this={fx} aria-hidden="true"></canvas>
+    {#if silentHint}
+      <p class="silent" role="status">Nie słychać? Wyłącz tryb cichy w iPhonie.</p>
+    {/if}
 
     {#if micState !== "running"}
       <div class="overlay">
@@ -199,17 +240,28 @@
     {/if}
   </div>
 
-  <StringRow strings={tuning.strings} active={mode === "chromatic" ? null : activeString} {tuned} selectable={mode === "manual"} onselect={pickString} />
-  {#if mode === "manual"}
-    <p class="note-small center">Wybierz strunę, którą stroisz.</p>
-  {/if}
+  <div class="neck">
+    <Headstock
+      strings={tuning.strings}
+      active={activeString}
+      ringing={reading != null}
+      {tuned}
+      selectable={mode === "manual"}
+      {playing}
+      onselect={playString}
+    />
+    <!-- Beside the headstock, so it is reachable without scrolling. -->
+    {#if tuned.size}
+      <button class="secondary again" onclick={startOver}>Od nowa</button>
+    {/if}
+  </div>
 </div>
 
 <style>
   .tuner {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-4);
+    gap: var(--sp-2);
   }
 
   .tunings {
@@ -263,7 +315,7 @@
 
   .stage {
     position: relative;
-    padding-top: var(--sp-2);
+    min-height: 188px;
   }
 
   .fx {
@@ -274,49 +326,144 @@
     pointer-events: none;
   }
 
-  .readout {
-    margin-top: -72px;
-    text-align: center;
-    color: var(--c-text-faint);
-    transition: color var(--dur-med) var(--ease-out);
+  /* Shared by bubble, plate and trace: far, near, in tune. */
+  .idle {
+    --tone: var(--c-line);
   }
-  .readout.live {
-    color: var(--c-text);
+  .far {
+    --tone: var(--c-warn);
   }
-  .readout.live.in-tune .letter {
-    color: var(--c-ok);
-    text-shadow: 0 0 24px var(--c-ok-glow);
+  .near {
+    --tone: var(--c-led);
   }
-
-  .note {
-    font-family: var(--f-display);
-    font-weight: 600;
-    line-height: 0.9;
-  }
-  .letter {
-    font-size: 5.5rem;
-    transition:
-      color var(--dur-med) var(--ease-out),
-      text-shadow var(--dur-med) var(--ease-out);
-  }
-  .octave {
-    font-size: var(--fs-xl);
-    color: var(--c-text-dim);
-    margin-left: 2px;
+  .ok {
+    --tone: var(--c-ok);
   }
 
+  .meter {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+  .bubble {
+    grid-column: 2;
+    position: relative;
+    width: 80px;
+    height: 80px;
+    display: grid;
+    place-items: center;
+    border: 3px solid var(--tone);
+    border-radius: 50%;
+    background: var(--c-surface);
+    box-shadow: 0 0 22px -4px var(--tone);
+    transition: border-color var(--dur-fast) linear;
+  }
   .cents {
     font-family: var(--f-display);
-    font-size: var(--fs-lg);
+    font-weight: 600;
+    font-size: 2.5rem;
     font-variant-numeric: tabular-nums;
+  }
+  .bubble.wide .cents {
+    font-size: 1.9rem;
+  }
+  .check {
+    position: absolute;
+    right: -4px;
+    bottom: -2px;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--c-ok);
+    color: var(--c-bg);
+    font-weight: 700;
+  }
+  .word {
+    margin: 0;
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: var(--fs-xl);
+    line-height: 1.1;
+  }
+  .idle .word {
+    font-size: var(--fs-md);
     color: var(--c-text-dim);
   }
 
-  .hint {
-    min-height: 1.5em;
+  /* Taller phones get a longer history; short ones keep the headstock in view. */
+  .history {
+    position: relative;
+    height: clamp(104px, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 650px), 220px);
     margin-top: var(--sp-1);
-    font-size: var(--fs-sm);
+  }
+  .sign {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: var(--fs-xl);
+    color: var(--c-text-faint);
+  }
+  .flat {
+    left: 0;
+  }
+  .sharp {
+    right: 0;
+  }
+
+  .plate {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    background: var(--c-bg);
+    min-width: 72px;
+    padding: 0 var(--sp-3);
+    border: 2px solid var(--tone);
+    border-radius: var(--r-md);
+    text-align: center;
+    font-family: var(--f-display);
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  .letter {
+    font-size: 2rem;
+  }
+  .octave {
+    margin-left: 2px;
+    font-size: var(--fs-md);
     color: var(--c-text-dim);
+  }
+
+  .neck {
+    position: relative;
+  }
+  /* Floats over the trace (frozen while a tone plays) for a few seconds, once. */
+  .silent {
+    position: absolute;
+    z-index: 3;
+    bottom: 56px;
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding: var(--sp-2) var(--sp-3);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-md);
+    background: var(--c-surface);
+    color: var(--c-text-dim);
+    font-size: var(--fs-sm);
+    text-align: center;
+    pointer-events: none;
+  }
+  .again {
+    position: absolute;
+    right: 0;
+    bottom: var(--sp-5);
+    padding: 0 var(--sp-3);
+    background: var(--c-bg);
+    white-space: nowrap;
   }
 
   .overlay {
@@ -368,9 +515,5 @@
     max-width: 32ch;
     font-size: var(--fs-sm);
     color: var(--c-text-dim);
-  }
-  .center {
-    align-self: center;
-    text-align: center;
   }
 </style>

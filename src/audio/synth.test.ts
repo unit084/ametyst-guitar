@@ -45,3 +45,34 @@ describe("getAudio", () => {
     expect(resume).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("pluck", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("returns a function that silences that note", async () => {
+    vi.resetModules();
+    const source = { buffer: null, connect: vi.fn((n: unknown) => n), start: vi.fn(), stop: vi.fn() };
+    const gain = { gain: { value: 0, setTargetAtTime: vi.fn() }, connect: vi.fn() };
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        state = "running";
+        sampleRate = 8000;
+        currentTime = 5;
+        destination = {};
+        resume = async () => {};
+        createBuffer = () => ({ copyToChannel: vi.fn() });
+        createBufferSource = () => source;
+        createGain = () => gain;
+      },
+    );
+    const { pluck } = await import("./synth");
+    const stop = pluck(45);
+    expect(source.start).toHaveBeenCalled();
+    expect(source.stop).not.toHaveBeenCalled();
+    stop();
+    expect(gain.gain.setTargetAtTime).toHaveBeenCalledWith(0, 5, expect.any(Number));
+    expect(source.stop).toHaveBeenCalled();
+    expect(() => stop()).not.toThrow();
+  });
+});

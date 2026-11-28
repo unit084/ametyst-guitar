@@ -29,12 +29,22 @@ export function computeReading(freq: number, mode: TunerMode, tuning: Tuning, ma
 
 const HOLD_MS = 500;
 
-/** Fires once when the reading stays within ±IN_TUNE_CENTS for 500 ms. */
+/**
+ * Fires once when the reading stays within ±IN_TUNE_CENTS for 500 ms.
+ * `key` names the target (string or note): a new target starts a new hold, even
+ * if the previous one never stopped ringing.
+ */
 export class InTuneTracker {
   private since: number | null = null;
   private fired = false;
+  private key: string | undefined;
 
-  update(cents: number | null, tMs: number): boolean {
+  update(cents: number | null, tMs: number, key?: string): boolean {
+    if (key !== this.key) {
+      this.key = key;
+      this.since = null;
+      this.fired = false;
+    }
     if (cents == null || Math.abs(cents) >= IN_TUNE_CENTS) {
       this.since = null;
       this.fired = false;

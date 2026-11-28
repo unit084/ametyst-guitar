@@ -46,6 +46,15 @@ describe("InTuneTracker", () => {
     expect(t.update(1, 1110)).toBe(true);
   });
 
+  it("confirms the next string even when it follows without silence", () => {
+    const t = new InTuneTracker();
+    t.update(2, 0, "E");
+    expect(t.update(2, 520, "E")).toBe(true);
+    expect(t.update(-1, 540, "A")).toBe(false); // new target: hold starts over
+    expect(t.update(-1, 900, "A")).toBe(false);
+    expect(t.update(-1, 1050, "A")).toBe(true);
+  });
+
   it("restarts on null (no signal)", () => {
     const t = new InTuneTracker();
     t.update(0, 0);

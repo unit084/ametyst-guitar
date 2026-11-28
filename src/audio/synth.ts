@@ -50,7 +50,8 @@ export function renderPluck(freq: number, sampleRate: number, durationS: number)
   return out;
 }
 
-export function pluck(midi: number, when?: number, durationS = 2): void {
+/** Returns a function that silences this note early. */
+export function pluck(midi: number, when?: number, durationS = 2): () => void {
   const ctx = getAudio();
   const data = renderPluck(midiToFreq(midi), ctx.sampleRate, durationS);
   const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);
@@ -61,6 +62,12 @@ export function pluck(midi: number, when?: number, durationS = 2): void {
   gain.gain.value = 0.6; // six strings overlap in a strum
   source.connect(gain).connect(ctx.destination);
   source.start(when ?? ctx.currentTime);
+
+  return () => {
+    // A few ms of fade: cutting the wave dead would click.
+    gain.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
+    source.stop(ctx.currentTime + 0.05);
+  };
 }
 
 export function click(accent: boolean, when: number): void {
