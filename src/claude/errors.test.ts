@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
-import { AppError, ERROR_COPY, classifyError, type ErrorKind } from "./errors";
+import { AppError, CHAT_REFUSAL_COPY, ERROR_COPY, chatErrorCopy, classifyError, type ErrorKind } from "./errors";
 
 const api = (status: number, message: string, type = "invalid_request_error") =>
   Anthropic.APIError.generate(status, { type: "error", error: { type, message } }, message, new Headers());
@@ -48,9 +48,20 @@ describe("ERROR_COPY", () => {
 });
 
 describe("refusal copy", () => {
-  // The user is 12: a refused message may be about something that hurts.
-  it("points to an adult and the children's helpline", () => {
-    expect(ERROR_COPY.refusal).toMatch(/rodzicem albo zaufanym dorosłym/);
-    expect(ERROR_COPY.refusal).toMatch(/116\s111 \(bezpłatnie, całą dobę\)/);
+  it("is neutral where the request was about a song or a device", () => {
+    expect(ERROR_COPY.refusal).toBe("Claude nie odpowie na to zapytanie — spróbuj sformułować je inaczej.");
+    expect(ERROR_COPY.refusal).not.toMatch(/116/);
+  });
+
+  // The user is 12: a refused chat message may be about something that hurts.
+  it("points to an adult and the children's helpline in the chat", () => {
+    expect(CHAT_REFUSAL_COPY).toMatch(/rodzicem albo zaufanym dorosłym/);
+    expect(CHAT_REFUSAL_COPY).toMatch(/116\s111 \(bezpłatnie, całą dobę\)/);
+    expect(chatErrorCopy("refusal")).toBe(CHAT_REFUSAL_COPY);
+  });
+
+  it("leaves the other chat errors as everywhere else", () => {
+    expect(chatErrorCopy("offline")).toBe(ERROR_COPY.offline);
+    expect(chatErrorCopy("limit")).toBe(ERROR_COPY.limit);
   });
 });

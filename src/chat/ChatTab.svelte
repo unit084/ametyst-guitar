@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
-  import { ERROR_COPY } from "../claude/errorCopy";
+  import { chatErrorCopy } from "../claude/errorCopy";
   import NoKeyCard from "../settings/NoKeyCard.svelte";
   import { loadSettings, onSettingsChange } from "../settings/settings";
   import { chatSession, clearChat, retry, send, stop } from "./session.svelte";
@@ -128,7 +128,7 @@
 
     {#if errorKind}
       <section class="error" role="alert">
-        <p>{ERROR_COPY[errorKind]}</p>
+        <p>{chatErrorCopy(errorKind)}</p>
         <div class="row">
           {#if errorKind === "no_key" || errorKind === "bad_key"}
             <button class="secondary" onclick={onopensettings}>Otwórz ustawienia</button>
