@@ -128,3 +128,95 @@ export class PitchSmoother {
 function isNear(a: number, b: number): boolean {
   return Math.abs(1200 * Math.log2(a / b)) < OCTAVE_TOLERANCE_CENTS;
 }
+
+/*
+ * Attack gating (Task 15). A plucked string starts sharp: tension rises with
+ * the pluck's amplitude, so the first ~100–250 ms sit several cents above the
+ * settled pitch (measured on synthetic plucks: +15 ct glide → +9…11 ct shown
+ * at first, within ±2 ct only after ~300 ms). Showing those frames made the
+ * readout disagree with tuners that skip the attack.
+ *
+ * Noted, not corrected: string stiffness (inharmonicity) stretches the upper
+ * partials, which pulls a periodicity estimate like YIN slightly sharp
+ * (≈ +1.8 ct at B = 1e-4, shrinking as the partials die away). Settled
+ * readings match GuitarTuna on the father's guitar, so it is left as is.
+ */
+export type PitchPhase = "idle" | "attack" | "stable";
+
+const FRESH = 1024; // newest ~21 ms of the buffer: the level "now"
+const ONSET_RISE = 1.8; // ≈ +5 dB over the recent level
+const ENV_RELEASE_MS = 150; // how fast the reference level falls after a peak
+const ATTACK_MIN_MS = 150;
+const ATTACK_MAX_MS = 400;
+const STEADY_SPAN_MS = 80;
+const STEADY_CENTS = 1;
+
+function freshLevel(buf: Float32Array): number {
+  const from = Math.max(0, buf.length - FRESH);
+  let sum = 0;
+  for (let i = from; i < buf.length; i++) sum += buf[i] * buf[i];
+  return Math.sqrt(sum / (buf.length - from));
+}
+
+/**
+ * Per-frame pitch for the tuner display: detects plucks, keeps the attack out
+ * of the readout until the pitch stops drifting, then smooths as PitchSmoother.
+ */
+export class PitchTracker {
+  private smoother = new PitchSmoother();
+  private env = 0;
+  private lastT: number | null = null;
+  private attackSince: number | null = null;
+  private history: { t: number; f: number }[] = [];
+
+  update(
+    buf: Float32Array,
+    sampleRate: number,
+    tMs: number,
+  ): { phase: PitchPhase; freq: number | null; raw: number | null } {
+    // Onset: the newest samples are clearly louder than the level so far
+    // (from silence, or a new pluck over a ringing string).
+    const level = freshLevel(buf);
+    const dt = this.lastT == null ? 0 : Math.max(0, tMs - this.lastT);
+    this.lastT = tMs;
+    const onset = level >= MIN_RMS && level > ONSET_RISE * this.env;
+    this.env = level > this.env ? level : this.env * Math.exp(-dt / ENV_RELEASE_MS);
+
+    const r = detectPitch(buf, sampleRate);
+    const smoothed = this.smoother.push(r?.freq ?? null, tMs);
+
+    if (onset) {
+      this.attackSince = tMs;
+      this.history = [];
+    }
+
+    if (this.attackSince != null) {
+      const age = tMs - this.attackSince;
+      if (r) this.history.push({ t: tMs, f: r.freq });
+      this.history = this.history.filter((h) => tMs - h.t <= STEADY_SPAN_MS * 2);
+      if (age < ATTACK_MAX_MS && !(age >= ATTACK_MIN_MS && this.steady(tMs))) {
+        return { phase: "attack", freq: null, raw: smoothed };
+      }
+      this.attackSince = null;
+    }
+
+    if (smoothed == null) return { phase: "idle", freq: null, raw: null };
+    return { phase: "stable", freq: smoothed, raw: smoothed };
+  }
+
+  /** Pitch moved less than STEADY_CENTS over the last STEADY_SPAN_MS. */
+  private steady(tMs: number): boolean {
+    const now = this.history.at(-1);
+    const then = [...this.history].reverse().find((h) => tMs - h.t >= STEADY_SPAN_MS);
+    if (!now || !then || now.t !== tMs) return false;
+    return Math.abs(1200 * Math.log2(now.f / then.f)) < STEADY_CENTS;
+  }
+
+  reset(): void {
+    this.smoother.reset();
+    this.env = 0;
+    this.lastT = null;
+    this.attackSince = null;
+    this.history = [];
+  }
+}

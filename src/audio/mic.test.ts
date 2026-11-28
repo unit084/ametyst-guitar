@@ -3,7 +3,10 @@ import { createMic, type MicState } from "./mic";
 
 class FakeTrack {
   readyState: "live" | "ended" = "live";
+  muted = false;
   onended: (() => void) | null = null;
+  onmute: (() => void) | null = null;
+  onunmute: (() => void) | null = null;
   stop = vi.fn(() => {
     this.readyState = "ended";
   });
@@ -165,5 +168,45 @@ describe("createMic", () => {
     off();
     await mic.start();
     expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("runs one getUserMedia for two quick taps on Wznów and leaves no extra stream live", async () => {
+    const streams: FakeStream[] = [];
+    const { ctx, mic, getUserMedia } = setup(async () => {
+      const st = new FakeStream();
+      streams.push(st);
+      await new Promise((r) => setTimeout(r, 5));
+      return st;
+    });
+    await mic.start();
+    streams[0].track.readyState = "ended";
+    ctx.setState("suspended");
+    expect(mic.state()).toBe("suspended");
+
+    await Promise.all([mic.resume(), mic.resume()]);
+    expect(getUserMedia).toHaveBeenCalledTimes(2); // start + one resume
+    expect(streams.filter((s) => s.track.readyState === "live")).toHaveLength(1);
+    expect(mic.state()).toBe("running");
+  });
+
+  it("treats a muted track as suspended and recovers on unmute", async () => {
+    const { mic, stream } = setup();
+    await mic.start();
+    expect(mic.state()).toBe("running");
+    stream.track.muted = true;
+    stream.track.onmute?.();
+    expect(mic.state()).toBe("suspended");
+    stream.track.muted = false;
+    stream.track.onunmute?.();
+    expect(mic.state()).toBe("running");
+  });
+
+  it("re-acquires the mic on resume when the track stayed muted", async () => {
+    const { mic, stream, getUserMedia } = setup();
+    await mic.start();
+    stream.track.muted = true;
+    stream.track.onmute?.();
+    await mic.resume();
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
   });
 });

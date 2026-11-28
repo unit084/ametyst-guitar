@@ -4,8 +4,9 @@
  * - start() must be called from a user gesture: the AudioContext is created
  *   and resumed synchronously inside that gesture, before awaiting the mic.
  * - Safari suspends/interrupts the context when the screen locks or the app
- *   goes to the background, and may end the mic track. Both map to
- *   "suspended"; resume() (from a tap) restores it without a reload.
+ *   goes to the background, and may end the mic track or leave it live but
+ *   muted. All of these map to "suspended"; resume() (from a tap) restores it
+ *   without a reload. Concurrent resume() calls share one attempt.
  */
 export type MicState = "idle" | "starting" | "running" | "suspended" | "denied" | "unsupported" | "error";
 
@@ -51,6 +52,7 @@ export function createMic(deps: MicDeps = {}): Mic {
   let stream: MediaStream | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
   let analyser: AnalyserNode | null = null;
+  let resuming: Promise<void> | null = null;
 
   function set(s: MicState) {
     if (s === current) return;
@@ -58,9 +60,10 @@ export function createMic(deps: MicDeps = {}): Mic {
     for (const fn of listeners) fn(s);
   }
 
+  /** No usable input: track gone, ended, or muted by the system (interruption). */
   function trackEnded(): boolean {
     const t = stream?.getAudioTracks()[0];
-    return !t || t.readyState === "ended";
+    return !t || t.readyState === "ended" || t.muted;
   }
 
   function onContextState() {
@@ -95,6 +98,13 @@ export function createMic(deps: MicDeps = {}): Mic {
     if (track) {
       track.onended = () => {
         if (current === "running") set("suspended");
+      };
+      // Safari keeps the track live but muted after a call or Siri.
+      track.onmute = () => {
+        if (current === "running") set("suspended");
+      };
+      track.onunmute = () => {
+        if (current === "suspended" && ctx?.state === "running" && !trackEnded()) set("running");
       };
     }
     source = ctx.createMediaStreamSource(stream);
@@ -142,18 +152,25 @@ export function createMic(deps: MicDeps = {}): Mic {
       }
     },
 
-    async resume() {
+    resume() {
       if (!ctx) return this.start();
-      const owner = ctx;
-      try {
-        const resumed = ctx.resume();
-        if (trackEnded()) await acquire();
-        await resumed;
-        if (ctx !== owner) return;
-        set(ctx.state === "running" ? "running" : "suspended");
-      } catch (e) {
-        if (ctx === owner) failWith(e);
-      }
+      // A second tap while the first is still asking for the mic must not
+      // open a second stream (the first would be left live).
+      resuming ??= (async () => {
+        const owner = ctx!;
+        try {
+          const resumed = owner.resume();
+          if (trackEnded()) await acquire();
+          await resumed;
+          if (ctx !== owner) return;
+          set(owner.state === "running" ? "running" : "suspended");
+        } catch (e) {
+          if (ctx === owner) failWith(e);
+        } finally {
+          resuming = null;
+        }
+      })();
+      return resuming;
     },
 
     stop() {

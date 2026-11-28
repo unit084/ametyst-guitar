@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { createMic, type MicState } from "../audio/mic";
-  import { PitchSmoother, detectPitch } from "../audio/pitch";
+  import { PitchTracker, type PitchPhase } from "../audio/pitch";
   import { getAudio, pluck } from "../audio/synth";
   import { TUNINGS } from "../audio/tunings";
   import { load, save } from "../lib/storage";
@@ -42,11 +42,13 @@
   });
 
   let reading = $state<Reading | null>(null);
+  let attack = $state(false); // a fresh pluck is settling: bubble shows "…"
   let points = $state.raw<{ ageMs: number; cents: number | null }[]>([]);
   let fx: HTMLCanvasElement | undefined = $state();
 
   const buf = new Float32Array(4096);
-  const smoother = new PitchSmoother();
+  // Onset-aware: the sharp first ~250 ms of a pluck never reach the readout.
+  const pitch = new PitchTracker();
   const tracker = new InTuneTracker();
   const trace = new TraceBuffer();
   const reference = new ReferenceHold();
@@ -90,18 +92,23 @@
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
     let freq: number | null = null;
+    let phase: PitchPhase = "idle";
     if (mic.read(buf)) {
       if (reference.holding(now, level(buf))) {
         // Bubble and trace stand still; nothing of the speaker's tone is kept.
-        smoother.reset();
+        // After a reset the next frame with sound counts as a fresh pluck.
+        pitch.reset();
         return;
       }
       // The player cut in with a real string: drop the reference.
       if (playing) stopTone();
-      const r = detectPitch(buf, mic.sampleRate());
-      freq = smoother.push(r?.freq ?? null, now);
+      const u = pitch.update(buf, mic.sampleRate(), now);
+      phase = u.phase;
+      freq = u.freq; // only set once the pluck has settled
     }
 
+    attack = phase === "attack";
+    // During the attack: no reading, a gap in the trace, no in-tune timing.
     const next = freq == null ? null : computeReading(freq, mode, tuning, manualIndex);
     reading = next;
     trace.push(next?.cents ?? null, now);
@@ -126,7 +133,8 @@
   /** The target changed: old history and smoothing no longer apply. */
   function restart() {
     reading = null; // it was measured against the old target
-    smoother.reset();
+    attack = false;
+    pitch.reset();
     trace.clear();
     points = [];
   }
@@ -193,10 +201,10 @@
   <div class="stage">
     <div class="meter {advice.tone ?? 'idle'}">
       <div class="bubble" class:wide={reading && displayCents(reading.cents).length > 3}>
-        <span class="cents">{reading ? displayCents(reading.cents) : "–"}</span>
+        <span class="cents">{reading ? displayCents(reading.cents) : attack ? "…" : "–"}</span>
         {#if advice.tone === "ok"}<span class="check" aria-hidden="true">✓</span>{/if}
       </div>
-      <p class="word" aria-live="polite">{advice.label ?? (micState !== "running" ? "" : mode === "manual" ? "Wybierz strunę i zagraj" : "Zagraj strunę")}</p>
+      <p class="word" aria-live="polite">{advice.label ?? (micState !== "running" ? "" : attack ? "Słucham…" : mode === "manual" ? "Wybierz strunę i zagraj" : "Zagraj strunę")}</p>
     </div>
 
     <div class="history">
@@ -244,7 +252,7 @@
     <Headstock
       strings={tuning.strings}
       active={activeString}
-      ringing={reading != null}
+      ringing={reading != null || attack}
       {tuned}
       selectable={mode === "manual"}
       {playing}
