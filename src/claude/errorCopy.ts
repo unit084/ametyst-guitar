@@ -18,6 +18,8 @@ export const ERROR_COPY: Record<ErrorKind, string> = {
   limit: "Limit na ten miesiąc wykorzystany. Wraca 1‑go. Stroik i ćwiczenia działają dalej.",
   rate: "Za dużo zapytań naraz. Odczekaj chwilę i spróbuj ponownie.",
   offline: "Brak połączenia z internetem. Claude potrzebuje sieci — stroik i ćwiczenia działają offline.",
-  refusal: "Claude nie odpowie na to pytanie. Zapytaj o gitarę, sprzęt albo brzmienie.",
+  // May answer a message about something that hurts, so it names where to turn.
+  refusal:
+    "Claude nie odpowie na to pytanie. Jeśli dzieje się coś trudnego, porozmawiaj z rodzicem albo zaufanym dorosłym, możesz też zadzwonić pod 116\u00a0111 (bezpłatnie, całą dobę). O gitarze pogadamy zawsze.",
   other: "Coś poszło nie tak po stronie Claude. Spróbuj ponownie za chwilę.",
 };

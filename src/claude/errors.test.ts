@@ -46,3 +46,11 @@ describe("ERROR_COPY", () => {
     expect(ERROR_COPY.limit).toBe("Limit na ten miesiąc wykorzystany. Wraca 1‑go. Stroik i ćwiczenia działają dalej.");
   });
 });
+
+describe("refusal copy", () => {
+  // The user is 12: a refused message may be about something that hurts.
+  it("points to an adult and the children's helpline", () => {
+    expect(ERROR_COPY.refusal).toMatch(/rodzicem albo zaufanym dorosłym/);
+    expect(ERROR_COPY.refusal).toMatch(/116\s111 \(bezpłatnie, całą dobę\)/);
+  });
+});
