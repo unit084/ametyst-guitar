@@ -143,8 +143,10 @@
         autocomplete="off"
         spellcheck="false"
         enterkeyhint="done"
+        aria-describedby="notation-hint"
       />
     </label>
+    <p class="why" id="notation-hint">Notacja angielska: B = H, B♭ wpisz jako Bb lub A#</p>
 
     {#if tokens.length}
       <ul class="tokens" aria-label="Rozpoznane akordy">
