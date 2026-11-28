@@ -1,5 +1,6 @@
 <script lang="ts">
   import { load, save } from "../lib/storage";
+  import Capo from "./Capo.svelte";
   import Chords from "./Chords.svelte";
   import Metronome from "./Metronome.svelte";
   import NoteGame from "./NoteGame.svelte";
@@ -8,6 +9,7 @@
     { id: "metronome", label: "Metronom" },
     { id: "chords", label: "Akordy" },
     { id: "game", label: "Gra" },
+    { id: "capo", label: "Kapo" },
   ] as const;
   type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -31,6 +33,8 @@
   <Metronome />
 {:else if section === "chords"}
   <Chords />
+{:else if section === "capo"}
+  <Capo />
 {:else}
   <NoteGame />
 {/if}
@@ -46,7 +50,9 @@
   }
   button {
     flex: 1;
+    min-width: 0;
     min-height: var(--tap);
+    padding: 0;
     border: 0;
     border-radius: calc(var(--r-md) - var(--sp-1));
     background: transparent;
