@@ -117,7 +117,13 @@
     {:else if tab === "gear"}
       <GearTab />
     {:else if tab === "chat"}
-      <section class="placeholder"><p>Czat z Claude pojawi się w kolejnej wersji.</p></section>
+      {#await import("./chat/ChatTab.svelte")}
+        <p class="dim">Wczytuję…</p>
+      {:then { default: ChatTab }}
+        <ChatTab onopensettings={() => (settingsOpen = true)} />
+      {:catch}
+        <p class="dim">Nie udało się wczytać tej zakładki. Sprawdź połączenie i otwórz ją ponownie.</p>
+      {/await}
     {/if}
   </main>
 
@@ -226,14 +232,6 @@
   .content {
     flex: 1;
     padding: var(--sp-2) var(--sp-4) calc(var(--tabbar-h) + var(--safe-bottom) + var(--sp-5));
-  }
-
-  .placeholder {
-    padding: var(--sp-6) var(--sp-4);
-    border: 1px dashed var(--c-line);
-    border-radius: var(--r-md);
-    color: var(--c-text-dim);
-    text-align: center;
   }
 
   .tabbar {
