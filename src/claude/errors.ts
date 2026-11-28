@@ -35,7 +35,7 @@ function messageOf(e: InstanceType<typeof Anthropic.APIError>): string {
 export const ERROR_COPY: Record<ErrorKind, string> = {
   no_key: "Brak klucza API. Rodzic wkleja go raz w Ustawieniach (ikona w prawym górnym rogu).",
   bad_key: "Klucz API jest nieprawidłowy albo został unieważniony. Sprawdź go w Ustawieniach.",
-  limit: "Limit na ten miesiąc wykorzystany. Wraca 1-go. Stroik i ćwiczenia działają dalej.",
+  limit: "Limit na ten miesiąc wykorzystany. Wraca 1‑go. Stroik i ćwiczenia działają dalej.",
   rate: "Za dużo zapytań naraz. Odczekaj chwilę i spróbuj ponownie.",
   offline: "Brak połączenia z internetem. Claude potrzebuje sieci — stroik i ćwiczenia działają offline.",
   refusal: "Claude nie odpowie na to pytanie. Zapytaj o gitarę, sprzęt albo brzmienie.",

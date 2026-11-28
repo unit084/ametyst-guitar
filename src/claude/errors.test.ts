@@ -41,6 +41,6 @@ describe("ERROR_COPY", () => {
   it("has Polish copy for every kind", () => {
     const kinds: ErrorKind[] = ["no_key", "bad_key", "limit", "rate", "offline", "refusal", "other"];
     for (const k of kinds) expect(ERROR_COPY[k].length).toBeGreaterThan(10);
-    expect(ERROR_COPY.limit).toBe("Limit na ten miesiąc wykorzystany. Wraca 1-go. Stroik i ćwiczenia działają dalej.");
+    expect(ERROR_COPY.limit).toBe("Limit na ten miesiąc wykorzystany. Wraca 1‑go. Stroik i ćwiczenia działają dalej.");
   });
 });

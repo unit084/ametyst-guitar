@@ -7,6 +7,7 @@
   import { ERROR_COPY } from "./claude/errors";
   import { BUDGET_USD, budgetState, monthSpendUsd, onUsageChange } from "./claude/usage";
   import Settings from "./settings/Settings.svelte";
+  import ToneTab from "./tone/ToneTab.svelte";
   import { loadSettings, onSettingsChange } from "./settings/settings";
 
   type TabId = "tuner" | "tone" | "practice" | "gear" | "chat";
@@ -106,7 +107,7 @@
     {#if tab === "tuner"}
       <TunerTab />
     {:else if tab === "tone"}
-      <section class="placeholder"><p>Dobór brzmienia pojawi się w kolejnej wersji.</p></section>
+      <ToneTab onopensettings={() => (settingsOpen = true)} />
     {:else if tab === "practice"}
       <PracticeTab />
     {:else if tab === "gear"}
