@@ -1,5 +1,6 @@
 <script lang="ts">
   import { load, save } from "../lib/storage";
+  import Chords from "./Chords.svelte";
   import Metronome from "./Metronome.svelte";
 
   const SECTIONS = [
@@ -28,7 +29,7 @@
 {#if section === "metronome"}
   <Metronome />
 {:else if section === "chords"}
-  <p class="soon">Akordy pojawią się w kolejnej wersji.</p>
+  <Chords />
 {:else}
   <p class="soon">Gra „trafiaj nuty” pojawi się w kolejnej wersji.</p>
 {/if}
