@@ -2,6 +2,7 @@
   import { load, save } from "../lib/storage";
   import Chords from "./Chords.svelte";
   import Metronome from "./Metronome.svelte";
+  import NoteGame from "./NoteGame.svelte";
 
   const SECTIONS = [
     { id: "metronome", label: "Metronom" },
@@ -31,7 +32,7 @@
 {:else if section === "chords"}
   <Chords />
 {:else}
-  <p class="soon">Gra „trafiaj nuty” pojawi się w kolejnej wersji.</p>
+  <NoteGame />
 {/if}
 
 <style>
@@ -57,10 +58,5 @@
   button[aria-pressed="true"] {
     background: var(--c-panel);
     color: var(--c-led);
-  }
-  .soon {
-    padding: var(--sp-6) var(--sp-4);
-    color: var(--c-text-dim);
-    text-align: center;
   }
 </style>
