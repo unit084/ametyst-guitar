@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { ERROR_COPY, classifyError, type ErrorKind } from "../claude/errors";
-  import { refineTone, requestTone } from "../claude/tone";
-  import { chainSettings, type ToneResult } from "../claude/toneSchema";
+  import { ERROR_COPY } from "../claude/errors";
+  import { chainSettings } from "../claude/toneSchema";
   import SignalChain from "../devices/SignalChain.svelte";
   import { findDef } from "../gear/catalog";
   import { loadRig } from "../gear/rig";
@@ -10,115 +9,69 @@
   import NoKeyCard from "../settings/NoKeyCard.svelte";
   import AccuracyMeter from "./AccuracyMeter.svelte";
   import SavedTones from "./SavedTones.svelte";
-  import { deleteSaved, listSaved, saveTone, type SavedTone } from "./saved";
-  import { setLastTone } from "./lastTone";
+  import { deleteSaved, listSaved, type SavedTone } from "./saved";
+  import {
+    ask as askTone,
+    cancel,
+    closeError,
+    isRigChanged,
+    openSaved as openSavedTone,
+    refine,
+    retry,
+    saveCurrent,
+    toneSession as t,
+  } from "./session.svelte";
 
   let { onopensettings }: { onopensettings: () => void } = $props();
 
   const PARTS = ["Intro", "Riff", "Zwrotka", "Refren", "Solo"];
 
+  // Read on every mount: the rig may have changed in the Sprzęt tab.
   const rig = loadRig();
+  const rigChanged = $derived(t.result ? isRigChanged() : false);
   let hasKey = $state(loadSettings().apiKey != null);
   const offSettings = onSettingsChange((s) => (hasKey = s.apiKey != null));
 
-  let query = $state("");
-  let part = $state<string | null>(null);
-  let refineText = $state("");
-
-  let phase = $state<"idle" | "loading" | "refining" | "done" | "error">("idle");
-  let errorKind = $state<ErrorKind>("other");
-  let result = $state<ToneResult | null>(null);
-  let savedId = $state<string | null>(null);
   let saved = $state<SavedTone[]>(listSaved());
-  let ctrl: AbortController | null = null;
-  let lastAction = $state<(() => void) | null>(null);
 
-  onDestroy(() => {
-    offSettings();
-    ctrl?.abort();
-  });
+  // The request lives in the session: leaving the tab must not cancel it.
+  onDestroy(offSettings);
 
-  async function run(task: (signal: AbortSignal) => Promise<ToneResult>, kind: "loading" | "refining") {
-    ctrl?.abort();
-    const mine = new AbortController();
-    ctrl = mine;
-    phase = kind;
-    try {
-      const r = await task(mine.signal);
-      if (ctrl !== mine) return;
-      result = r;
-      savedId = null;
-      phase = "done";
-      if (r.status === "ok") setLastTone(r);
-    } catch (e) {
-      if (mine.signal.aborted) return;
-      errorKind = classifyError(e);
-      phase = "error";
-    }
-  }
-
-  function ask(q = query, p = part) {
-    const text = q.trim();
-    if (!text) return;
-    query = text;
-    lastAction = () => ask(text, p);
-    void run((signal) => requestTone({ query: text, part: p ?? undefined }, rig, signal), "loading");
-  }
-
-  function refine() {
-    const prev = result;
-    const text = refineText.trim();
-    if (!prev || !text) return;
-    lastAction = refine;
-    void run(async (signal) => {
-      const r = await refineTone(prev, text, rig, signal);
-      refineText = "";
-      return r;
-    }, "refining");
-  }
-
-  function cancel() {
-    ctrl?.abort();
-    ctrl = null;
-    phase = result ? "done" : "idle";
+  function ask(q = t.query, p = t.part) {
+    void askTone(q, p);
   }
 
   function pickCandidate(c: { song: string; artist: string }) {
-    ask(`${c.song} — ${c.artist}`, part);
+    ask(`${c.song} — ${c.artist}`, t.part);
   }
 
   function save() {
-    if (!result || savedId) return;
-    savedId = saveTone(result).id;
+    saveCurrent();
     saved = listSaved();
   }
 
   function openSaved(s: SavedTone) {
-    result = s.result;
-    savedId = s.id;
-    phase = "done";
-    query = `${s.result.song} — ${s.result.artist}`;
-    setLastTone(s.result);
+    openSavedTone(s);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function remove(id: string) {
     deleteSaved(id);
     saved = listSaved();
-    if (savedId === id) savedId = null;
+    if (t.savedId === id) t.savedId = null;
   }
 
   function reset() {
-    result = null;
-    phase = "idle";
+    t.result = null;
+    t.phase = "idle";
   }
 
-  const settings = $derived(result && result.status === "ok" ? chainSettings(result, rig) : new Map());
+  const settings = $derived(t.result && t.result.status === "ok" ? chainSettings(t.result, rig) : new Map());
   const notes = $derived(
-    result && result.status === "ok"
+    t.result && t.result.status === "ok"
       ? [
-          ...(result.guitar.note ? [{ name: "Gitara", note: result.guitar.note }] : []),
-          ...result.chain
+          ...(t.result.guitar.note ? [{ name: "Gitara", note: t.result.guitar.note }] : []),
+          ...t.result.chain
             .filter((c) => c.note && c.enabled)
             .map((c) => {
               const d = findDef(c.deviceId, rig.custom);
@@ -127,7 +80,7 @@
         ]
       : [],
   );
-  const busy = $derived(phase === "loading" || phase === "refining");
+  const busy = $derived(t.phase === "loading" || t.phase === "refining");
 </script>
 
 <div class="tone">
@@ -143,7 +96,7 @@
     >
       <label class="field">
         <span class="label">Utwór lub artysta</span>
-        <input type="text" enterkeyhint="search" autocomplete="off" placeholder="np. Smoke on the Water" bind:value={query} disabled={busy} />
+        <input type="text" enterkeyhint="search" autocomplete="off" placeholder="np. Smoke on the Water" bind:value={t.query} disabled={busy} />
       </label>
       <div class="parts" role="radiogroup" aria-label="Część utworu (opcjonalnie)">
         {#each PARTS as p (p)}
@@ -151,18 +104,18 @@
             type="button"
             class="chip"
             role="radio"
-            aria-checked={part === p}
-            class:on={part === p}
+            aria-checked={t.part === p}
+            class:on={t.part === p}
             disabled={busy}
-            onclick={() => (part = part === p ? null : p)}>{p}</button
+            onclick={() => (t.part = t.part === p ? null : p)}>{p}</button
           >
         {/each}
       </div>
-      <button class="primary" type="submit" disabled={busy || !query.trim()}>Dobierz brzmienie</button>
+      <button class="primary" type="submit" disabled={busy || !t.query.trim()}>Dobierz brzmienie</button>
     </form>
   {/if}
 
-  {#if phase === "loading"}
+  {#if t.phase === "loading"}
     <section class="loading" aria-live="polite">
       <p class="dim">Claude dobiera ustawienia do Twojego sprzętu…</p>
       <div class="skeleton" aria-hidden="true">
@@ -172,46 +125,55 @@
       </div>
       <button class="text-btn" onclick={cancel}>Anuluj</button>
     </section>
-  {:else if phase === "error" && !(result && result.status === "ok")}
+  {:else if t.phase === "error" && !(t.result && t.result.status === "ok")}
     <section class="card error" role="alert">
-      <p>{ERROR_COPY[errorKind]}</p>
+      <p>{ERROR_COPY[t.errorKind]}</p>
       <div class="row">
-        {#if errorKind === "no_key" || errorKind === "bad_key"}
+        {#if t.errorKind === "no_key" || t.errorKind === "bad_key"}
           <button class="secondary" onclick={onopensettings}>Otwórz ustawienia</button>
-        {:else if errorKind !== "limit" && errorKind !== "refusal" && lastAction}
-          <button class="secondary" onclick={() => lastAction?.()}>Spróbuj ponownie</button>
+        {:else if t.errorKind !== "limit" && t.errorKind !== "refusal" && t.canRetry}
+          <button class="secondary" onclick={retry}>Spróbuj ponownie</button>
         {/if}
-        <button class="text-btn" onclick={() => (phase = result ? "done" : "idle")}>Zamknij</button>
+        <button class="text-btn" onclick={closeError}>Zamknij</button>
       </div>
     </section>
   {/if}
 
-  {#if result && (phase === "done" || phase === "refining" || (phase === "error" && result))}
-    {#if result.status === "ok"}
-      <article class="result" aria-busy={phase === "refining"}>
+  {#if t.result && (t.phase === "done" || t.phase === "refining" || (t.phase === "error" && t.result))}
+    {#if t.result.status === "ok"}
+      <article class="result" aria-busy={t.phase === "refining"}>
         <header class="song">
-          <h2>{result.song}</h2>
-          <p class="dim">{result.artist}{result.part ? `, ${result.part}` : ""}</p>
-          {#if result.originalRig}<p class="orig">Oryginał: {result.originalRig}</p>{/if}
+          <h2>{t.result.song}</h2>
+          <p class="dim">{t.result.artist}{t.result.part ? `, ${t.result.part}` : ""}</p>
+          {#if t.result.originalRig}<p class="orig">Oryginał: {t.result.originalRig}</p>{/if}
         </header>
 
-        <AccuracyMeter accuracy={result.accuracy} show="ring" />
+        <AccuracyMeter accuracy={t.result.accuracy} show="ring" />
 
-        {#if result.summary}<p class="summary">{result.summary}</p>{/if}
+        {#if t.result.summary}<p class="summary">{t.result.summary}</p>{/if}
 
-        <div class="chain-wrap" class:dimmed={phase === "refining"}>
-          {#key result}
+        {#if rigChanged}
+          <section class="card stale" role="note">
+            <p>Zapisane dla innego zestawu sprzętu — dobierz ponownie, żeby ustawienia pasowały do tego, co masz teraz.</p>
+            {#if hasKey}
+              <button class="secondary" disabled={busy} onclick={() => ask(`${t.result?.song} — ${t.result?.artist}`, t.result?.part || null)}>Dobierz ponownie</button>
+            {/if}
+          </section>
+        {/if}
+
+        <div class="chain-wrap" class:dimmed={t.phase === "refining"}>
+          {#key t.result}
             <SignalChain {rig} {settings} />
           {/key}
         </div>
 
-        <AccuracyMeter accuracy={result.accuracy} show="details" />
+        <AccuracyMeter accuracy={t.result.accuracy} show="details" />
 
         {#if notes.length}
           <section class="block">
             <h3>Ustawienia, krótko</h3>
             <dl class="notes">
-              {#each notes as n (n.name)}
+              {#each notes as n, i (i)}
                 <dt>{n.name}</dt>
                 <dd>{n.note}</dd>
               {/each}
@@ -219,11 +181,11 @@
           </section>
         {/if}
 
-        {#if result.playingTips.length}
+        {#if t.result.playingTips.length}
           <section class="block">
             <h3>Jak grać</h3>
             <ul class="tips">
-              {#each result.playingTips as t, i (i)}<li>{t}</li>{/each}
+              {#each t.result.playingTips as tip, i (i)}<li>{tip}</li>{/each}
             </ul>
           </section>
         {/if}
@@ -232,43 +194,43 @@
           class="refine"
           onsubmit={(e) => {
             e.preventDefault();
-            refine();
+            void refine();
           }}
         >
           <label class="field">
             <span class="label">Popraw brzmienie</span>
-            <input type="text" autocomplete="off" placeholder="np. więcej przesteru, mniej basu" bind:value={refineText} disabled={busy} />
+            <input type="text" autocomplete="off" placeholder="np. więcej przesteru, mniej basu" bind:value={t.refineText} disabled={busy} />
           </label>
-          <button class="secondary" type="submit" disabled={busy || !refineText.trim()}>
-            {phase === "refining" ? "Poprawiam…" : "Popraw"}
+          <button class="secondary" type="submit" disabled={busy || !t.refineText.trim()}>
+            {t.phase === "refining" ? "Poprawiam…" : "Popraw"}
           </button>
         </form>
 
-        {#if phase === "error"}
+        {#if t.phase === "error"}
           <section class="card error" role="alert">
-            <p>{ERROR_COPY[errorKind]}</p>
+            <p>{ERROR_COPY[t.errorKind]}</p>
             <div class="row">
-              {#if errorKind === "no_key" || errorKind === "bad_key"}
+              {#if t.errorKind === "no_key" || t.errorKind === "bad_key"}
                 <button class="secondary" onclick={onopensettings}>Otwórz ustawienia</button>
-              {:else if errorKind !== "limit" && errorKind !== "refusal" && lastAction}
-                <button class="secondary" onclick={() => lastAction?.()}>Spróbuj ponownie</button>
+              {:else if t.errorKind !== "limit" && t.errorKind !== "refusal" && t.canRetry}
+                <button class="secondary" onclick={retry}>Spróbuj ponownie</button>
               {/if}
-              <button class="text-btn" onclick={() => (phase = "done")}>Zamknij</button>
+              <button class="text-btn" onclick={closeError}>Zamknij</button>
             </div>
           </section>
         {/if}
 
         <div class="row end">
           <button class="text-btn" onclick={reset}>Nowe wyszukiwanie</button>
-          <button class="primary small" onclick={save} disabled={savedId != null}>{savedId ? "Zapisane" : "Zapisz"}</button>
+          <button class="primary small" onclick={save} disabled={t.savedId != null}>{t.savedId ? "Zapisane" : "Zapisz"}</button>
         </div>
       </article>
     {:else}
       <section class="card">
-        {#if result.status === "ambiguous" || result.candidates.length}
-          <p class="lead">{result.status === "ambiguous" ? "Który utwór masz na myśli?" : "Nie znam dokładnie tego utworu. Może chodzi o któryś z tych?"}</p>
+        {#if t.result.status === "ambiguous" || t.result.candidates.length}
+          <p class="lead">{t.result.status === "ambiguous" ? "Który utwór masz na myśli?" : "Nie znam dokładnie tego utworu. Może chodzi o któryś z tych?"}</p>
           <ul class="candidates">
-            {#each result.candidates as c (c.song + c.artist)}
+            {#each t.result.candidates as c, i (i)}
               <li>
                 <button class="candidate" onclick={() => pickCandidate(c)}>
                   <span class="title">{c.song}</span>
@@ -285,7 +247,7 @@
     {/if}
   {/if}
 
-  {#if hasKey && !busy && !(result && result.status === "ok")}
+  {#if !busy && !(t.result && t.result.status === "ok")}
     <SavedTones items={saved} onopen={openSaved} ondelete={remove} />
   {/if}
 </div>
@@ -312,6 +274,16 @@
     border: 1px solid var(--c-line);
     border-radius: var(--r-lg);
     background: var(--c-surface);
+  }
+  .card.stale {
+    border-color: var(--c-amber);
+  }
+  .card.stale p {
+    margin: 0 0 var(--sp-3);
+    font-size: var(--fs-sm);
+  }
+  .card.stale p:last-child {
+    margin-bottom: 0;
   }
   .card.error {
     border-color: var(--c-warn);

@@ -107,6 +107,29 @@ describe("validateTone", () => {
     expect(r.chain).toEqual([]);
   });
 
+  it("drops duplicate areas and candidates (they key UI lists)", () => {
+    const r = validateTone(
+      reply({
+        accuracy: {
+          overall: 70,
+          breakdown: [
+            { area: "wzmacniacz", score: 60, why: "a" },
+            { area: "wzmacniacz", score: 10, why: "b" },
+            { area: "gitara", score: 80, why: "c" },
+          ],
+          upgrades: [],
+        },
+      }),
+      rig,
+    );
+    expect(r.accuracy.breakdown.map((b) => [b.area, b.score])).toEqual([["wzmacniacz", 60], ["gitara", 80]]);
+    const amb = validateTone(
+      { status: "ambiguous", candidates: [{ song: "Smoke", artist: "X" }, { song: "smoke ", artist: "x" }, { song: "Smoke", artist: "Y" }] },
+      rig,
+    );
+    expect(amb.candidates).toEqual([{ song: "Smoke", artist: "X" }, { song: "Smoke", artist: "Y" }]);
+  });
+
   it("rejects garbage", () => {
     expect(() => validateTone("abc", rig)).toThrow(ToneValidationError);
     expect(() => validateTone({ status: "maybe" }, rig)).toThrow(ToneValidationError);

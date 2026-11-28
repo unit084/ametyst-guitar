@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToneResult } from "../claude/toneSchema";
 import { memoryStorage } from "../test/memoryStorage";
-import { deleteSaved, listSaved, saveTone } from "./saved";
+import { addPedal, defaultRig, removePedal, togglePedal } from "../gear/rig";
+import { deleteSaved, listSaved, matchesRig, rigKey, saveTone } from "./saved";
 
 beforeEach(() => vi.stubGlobal("localStorage", memoryStorage()));
 afterEach(() => vi.unstubAllGlobals());
@@ -43,5 +44,32 @@ describe("saved tones", () => {
     expect(listSaved()).toEqual([]);
     localStorage.setItem("gitara:v1:tones", JSON.stringify([{ id: 1 }, "x"]));
     expect(listSaved()).toEqual([]);
+  });
+});
+
+describe("rig fingerprint", () => {
+  const rig = defaultRig();
+  const withChain = (ids: string[]): ToneResult => ({
+    ...tone("X"),
+    chain: ids.map((deviceId) => ({ deviceId, enabled: true, settings: {}, note: "" })),
+  });
+
+  it("changes with the devices or their order, not with on/off", () => {
+    expect(rigKey(togglePedal(rig, 0))).toBe(rigKey(rig));
+    expect(rigKey(removePedal(rig, 1))).not.toBe(rigKey(rig));
+    expect(rigKey(addPedal(rig, "boss-sd-1"))).not.toBe(rigKey(rig));
+    expect(rigKey({ ...rig, guitarId: "generic-hh" })).not.toBe(rigKey(rig));
+  });
+
+  it("stores the fingerprint with a saved tone and compares it", () => {
+    const s = saveTone(tone("A"), rig);
+    expect(matchesRig(s, rig)).toBe(true);
+    expect(matchesRig(s, addPedal(rig, "boss-sd-1"))).toBe(false);
+  });
+
+  it("falls back to the chain for tones saved before fingerprints", () => {
+    const old = { id: "x", savedAt: "2026-11-28T10:00:00.000Z", result: withChain(["boss-ds-2", "boss-ch-1", "harley-benton-hb-20r"]) };
+    expect(matchesRig(old, rig)).toBe(true);
+    expect(matchesRig(old, removePedal(rig, 1))).toBe(false);
   });
 });

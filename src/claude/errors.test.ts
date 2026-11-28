@@ -23,6 +23,8 @@ describe("classifyError", () => {
 
   it("keeps ordinary bad requests as other", () => {
     expect(classifyError(api(400, "messages: text content blocks must be non-empty"))).toBe("other");
+    expect(classifyError(api(400, "prompt is too long: 1200000 tokens exceeds the limit"))).toBe("other");
+    expect(classifyError(api(400, "max_tokens: 200000 > 128000, which exceeds the maximum limit"))).toBe("other");
   });
 
   it("passes through app errors", () => {

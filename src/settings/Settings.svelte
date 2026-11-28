@@ -14,6 +14,7 @@
   let checking = $state(false);
   let result = $state<"ok" | ErrorKind | null>(null);
   let ctrl: AbortController | null = null;
+  let confirmRemove = $state(false);
 
   let spent = $state(monthSpendUsd());
   let budget = $state(budgetState());
@@ -53,6 +54,7 @@
     settings = { ...settings, apiKey: null };
     saveSettings(settings);
     result = null;
+    confirmRemove = false;
   }
 
   function toggleChat() {
@@ -84,34 +86,47 @@
     <div class="saved">
       <span class="led on" aria-hidden="true"></span>
       <span class="mono-ish">{masked(settings.apiKey)}</span>
-      <button class="text-btn small" onclick={removeKey}>Usuń klucz</button>
+      {#if confirmRemove}
+        <span class="confirm">
+          <button class="text-btn small danger" onclick={removeKey}>Na pewno? Usuń</button>
+          <button class="text-btn small" onclick={() => (confirmRemove = false)}>Anuluj</button>
+        </span>
+      {:else}
+        <button class="text-btn small" onclick={() => (confirmRemove = true)}>Usuń klucz</button>
+      {/if}
     </div>
     <p class="dim small">Żeby zmienić klucz, wklej nowy poniżej.</p>
   {:else}
     <p class="dim small">Bez klucza działają stroik, sprzęt i ćwiczenia. Brzmienia i czat potrzebują klucza.</p>
   {/if}
 
-  <form
-    class="key-form"
-    onsubmit={(e) => {
-      e.preventDefault();
-      void check();
-    }}
-  >
+  <!-- No <form> and no type=password: iOS would offer to save it to iCloud Keychain.
+       The text is masked with CSS instead. -->
+  <div class="key-form">
     <label class="visually-hidden" for="api-key">Klucz API</label>
     <input
       id="api-key"
-      type="password"
+      class="masked"
+      type="text"
+      inputmode="text"
       autocomplete="off"
       autocapitalize="off"
+      autocorrect="off"
       spellcheck="false"
+      enterkeyhint="done"
       placeholder="sk-ant-…"
       bind:value={draft}
+      onkeydown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          void check();
+        }
+      }}
     />
-    <button class="primary" type="submit" disabled={!draft.trim() || checking}>
+    <button class="primary" type="button" disabled={!draft.trim() || checking} onclick={() => void check()}>
       {checking ? "Sprawdzam…" : "Sprawdź i zapisz"}
     </button>
-  </form>
+  </div>
   {#if resultCopy}
     <p class="result" class:ok={result === "ok"} role="status">{resultCopy}</p>
   {/if}
@@ -213,6 +228,16 @@
     background: transparent;
     color: var(--c-led);
   }
+  .confirm {
+    display: flex;
+    margin-left: auto;
+  }
+  .confirm .text-btn.small {
+    margin-left: 0;
+  }
+  .text-btn.danger {
+    color: var(--c-warn);
+  }
   .text-btn.small {
     margin-left: auto;
     font-size: var(--fs-sm);
@@ -257,6 +282,9 @@
     color: var(--c-text);
     font: inherit;
     font-size: 16px; /* no iOS zoom on focus */
+  }
+  input.masked {
+    -webkit-text-security: disc;
   }
   input:focus {
     border-color: var(--c-led);

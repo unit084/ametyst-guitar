@@ -72,7 +72,7 @@
 
   {#if breakdown.length}
     <ul class="areas">
-      {#each breakdown as b (b.area)}
+      {#each breakdown as b, bi (bi)}
         <li>
           <div class="area-head">
             <span>{AREA_LABEL[b.area]}</span>
@@ -93,7 +93,7 @@
     <div class="upgrades">
       <h3>Co podniesie wynik</h3>
       <ul>
-        {#each accuracy.upgrades as u (u.gear)}
+        {#each accuracy.upgrades as u, i (i)}
           <li>
             <span class="gear">{u.gear}</span>
             <span class="new">do {u.newScore}%</span>

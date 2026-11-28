@@ -126,10 +126,17 @@ export function validateTone(raw: unknown, rig: Rig): ToneResult {
     throw new ToneValidationError("Brak poprawnego pola status.");
   }
 
+  // Lists below feed keyed UI lists: drop duplicates (first wins).
+  const seenCand = new Set<string>();
   const candidates = arr(raw.candidates)
     .filter(isObj)
     .map((c) => ({ song: str(c.song).trim(), artist: str(c.artist).trim() }))
-    .filter((c) => c.song);
+    .filter((c) => {
+      const k = `${c.song}\u0000${c.artist}`.toLowerCase();
+      if (!c.song || seenCand.has(k)) return false;
+      seenCand.add(k);
+      return true;
+    });
 
   const base = {
     status,
@@ -182,7 +189,7 @@ export function validateTone(raw: unknown, rig: Rig): ToneResult {
     overall,
     breakdown: arr(acc.breakdown)
       .filter(isObj)
-      .filter((b) => areas.has(str(b.area)))
+      .filter((b) => areas.delete(str(b.area))) // each area once
       .map((b) => ({ area: str(b.area) as z.infer<typeof Area>, score: pct(b.score), why: str(b.why) })),
     upgrades: arr(acc.upgrades)
       .filter(isObj)
